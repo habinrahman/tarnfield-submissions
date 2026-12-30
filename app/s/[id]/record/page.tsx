@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { history, q } from '@/lib/db'
-import { EVENT, LEVEL, money, STEP, time } from '@/lib/labels'
+import { EVENT, FIELD, LEVEL, money, STEP, time } from '@/lib/labels'
 import { getSubmission } from '@/lib/pipeline'
 import { broker } from '@/lib/policy-system'
 import { Print } from './print'
@@ -58,6 +58,9 @@ export default async function Record({ params }: { params: Promise<{ id: string 
     </article>
   )
 }
+const DOLLARS = ['revenue', 'total_insured_value', 'largest_location', 'total_incurred', 'total_premium']
+const filed = (k: string, v: any) =>
+  v === null || v === '' ? 'None' : DOLLARS.includes(k) ? money(v) : String(v)
 function Entry({ kind, p }: { kind: string; p: any }) {
   const t = p.trace
   const agent = t && (
@@ -163,6 +166,23 @@ function Entry({ kind, p }: { kind: string; p: any }) {
         <details>
           <summary>Everything on file at the moment of the decision</summary>
           <pre>{JSON.stringify(p.information_used, null, 1)}</pre>
+        </details>
+      </>
+    )
+  if (kind === 'policy_record_created')
+    return (
+      <>
+        <p>Record {p.number} was created in the policy system from this file, so nobody had to type it in.</p>
+        <details>
+          <summary>What was filed</summary>
+          <dl>
+            {Object.entries(p.record).map(([k, v]) => (
+              <div key={k}>
+                <dt>{FIELD[k] ?? k[0].toUpperCase() + k.slice(1).replaceAll('_', ' ')}</dt>
+                <dd>{filed(k, v)}</dd>
+              </div>
+            ))}
+          </dl>
         </details>
       </>
     )

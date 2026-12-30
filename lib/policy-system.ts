@@ -36,10 +36,34 @@ export async function searchRecords(
     (r) => (fein && r.fein === fein) || (first && key(r.insured).startsWith(first)),
   )
 }
-export const createRecord = (record: PastRecord, group: string) =>
-  q('insert into policy_records (created_at, record, copy_group) values ($1,$2,$3)', [
-    new Date().toISOString(),
-    JSON.stringify(record),
-    group,
-  ])
+/** What an assistant types into the policy system today, taken from the file instead. */
+export type NewRecord = PastRecord & {
+  submission: string
+  naics: string
+  operations: string
+  states: string
+  effective_date: string
+  limits: string
+  current_insurer: string
+  revenue: number | null
+  employees: number | null
+  locations: number
+  total_insured_value: number | null
+  largest_location: number | null
+  claims_years: number
+  claims: number
+  total_incurred: number | null
+  total_premium: number | null
+  claims_valued_on: string
+  rules_triggered: string
+  guide_version: string
+}
+/** Creates one record and returns its number. We only ever create, because updates are not confirmed. */
+export async function createRecord(record: NewRecord, group: string): Promise<number> {
+  const [{ id }] = await q(
+    'insert into policy_records (created_at, record, copy_group) values ($1,$2,$3) returning id',
+    [new Date().toISOString(), JSON.stringify(record), group],
+  )
+  return id
+}
 export const hazard = (zip: string) => (hazards.by_zip as Record<string, unknown>)[zip] ?? null

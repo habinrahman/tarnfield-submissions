@@ -153,7 +153,7 @@ test('when two brokers send the same business, a quote needs the letter, and onl
   await assert.rejects(decide('SUB-005', senior, 'quote', why), /signed broker of record letter/)
   await decide('SUB-005', senior, 'quote', why, true)
   const { events } = await history('SUB-005')
-  assert.match(events.at(-1)!.payload.broker_of_record_letter, /Confirmed/)
+  assert.match(events.find((e) => e.kind === 'decision')!.payload.broker_of_record_letter, /Confirmed/)
   await assert.rejects(decide('SUB-006', senior, 'quote', why, true), /already been quoted/)
   await decide('SUB-006', senior, 'decline', why) // declining the other file is still possible
 })
@@ -411,4 +411,46 @@ test('a wood-frame building over $5M is referred, and a metal frame is not wood'
   assert.deepEqual(rulesFor('Frame', 5_000_000).hits, []) // at the limit, not over it
   assert.deepEqual(rulesFor('Metal frame', 9_000_000).hits, [])
   assert.deepEqual(rulesFor('Joisted masonry', 9_000_000).hits, [])
+})
+
+test('the final decision files one full policy record, and a referral files none', async () => {
+  await play('SUB-003')
+  await decide('SUB-003', as('UW-1'), 'refer', why)
+  const filed = async () =>
+    (await history('SUB-003')).events.filter((e) => e.kind === 'policy_record_created')
+  assert.equal((await filed()).length, 0)
+
+  await decide('SUB-003', as('UW-2'), 'decline', why)
+  const rows = await q('select id, record from policy_records'),
+    [entry] = await filed()
+  assert.equal(rows.length, 1)
+  assert.deepEqual(entry.payload, { number: rows[0].id, record: rows[0].record })
+  const { decided_on, guide_version, limits, operations, ...record } = rows[0].record
+  assert.ok(decided_on && guide_version && limits && operations)
+  assert.deepEqual(record, {
+    submission: 'SUB-003',
+    fein: '00-2095563',
+    insured: 'Corriedale Packaging Co.',
+    naics: '322211',
+    states: record.states,
+    broker: 'B-102',
+    received: '2026-12-28',
+    effective_date: '2027-02-15',
+    current_insurer: record.current_insurer,
+    revenue: 58000000,
+    employees: 203,
+    locations: 2,
+    total_insured_value: 20500000,
+    largest_location: 12600000,
+    claims_years: 5,
+    claims: 5,
+    total_incurred: 612000,
+    total_premium: 650000,
+    claims_valued_on: '2026-11-30',
+    rules_triggered: 'A5, D2',
+    decision: 'decline',
+    decided_by: 'UW-2',
+    reason: why,
+  })
+  assert.ok(record.states && record.current_insurer)
 })

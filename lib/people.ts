@@ -11,7 +11,7 @@ import {
   Problem,
   refreshRules,
 } from './pipeline'
-import { broker, createRecord } from './policy-system'
+import { broker, createRecord, type NewRecord } from './policy-system'
 import type { Level, Message, Staff, Submission } from './types'
 
 /** Everything a person can do. Agents have no route to any of these functions. */
@@ -76,23 +76,47 @@ export async function decide(id: string, u: Staff, choice: string, reason: strin
         recommendation: r,
       },
     })
-    if (!to) {
-      const f = (x: string) => String(s.data.facts.find((y) => y.field === x)?.value ?? '')
-      await createRecord(
-        {
-          fein: f('fein'),
-          insured: f('insured'),
-          received: s.received.slice(0, 10),
-          broker: s.broker_id,
-          decision: choice,
-          decided_by: u.id,
-          decided_on: new Date().toISOString().slice(0, 10),
-          reason: reason.trim(),
-        },
-        s.copy_group,
-      )
-    }
+    if (to) return // still open, so there is nothing to file yet
+    const record = policyRecord(s, u, choice, reason.trim())
+    const number = await createRecord(record, s.copy_group)
+    await log(id, 'System', 'policy_record_created', { number, record })
   })
+}
+/** One record, created once the decision is final, because we cannot count on updating it later. */
+function policyRecord(s: Submission, u: Staff, choice: string, reason: string): NewRecord {
+  const { facts, schedule, losses, rules } = s.data,
+    value = (field: string) => facts.find((f) => f.field === field)?.value ?? null,
+    words = (field: string) => String(value(field) ?? ''),
+    amount = (field: string) => (value(field) === null ? null : Number(value(field)))
+  return {
+    submission: s.id,
+    fein: words('fein'),
+    insured: words('insured'),
+    naics: words('naics'),
+    operations: words('operations'),
+    states: words('states'),
+    broker: s.broker_id,
+    received: s.received.slice(0, 10),
+    effective_date: words('effective_date'),
+    limits: words('limits'),
+    current_insurer: words('current_insurer'),
+    revenue: amount('revenue'),
+    employees: amount('employees'),
+    locations: schedule?.locations.length ?? 0,
+    total_insured_value: schedule?.total ?? null,
+    largest_location: schedule?.largest ?? null,
+    claims_years: losses?.years.length ?? 0,
+    claims: losses?.claims.length ?? 0,
+    total_incurred: losses?.total_incurred ?? null,
+    total_premium: losses?.total_premium ?? null,
+    claims_valued_on: losses?.valuation_date ?? '',
+    rules_triggered: rules!.hits.map((h) => h.id).join(', '),
+    guide_version: rules!.guide_version,
+    decision: choice,
+    decided_by: u.id,
+    decided_on: new Date().toISOString().slice(0, 10),
+    reason,
+  }
 }
 export async function approveMessage(id: string, u: Staff, m: Message) {
   if (u.role === 'compliance') throw new Problem('Compliance can read the record but not act on it.')

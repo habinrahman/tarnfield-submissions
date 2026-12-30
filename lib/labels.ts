@@ -47,6 +47,7 @@ export const EVENT: Record<string, string> = {
   fact_corrected: 'Detail corrected',
   broker_message_approved: 'Broker message approved',
   decision: 'Decision made',
+  policy_record_created: 'Policy record created',
 }
 export const LEVELS = ['underwriter', 'senior_underwriter', 'cuo'] as const
 export const higher = (a: Level, b?: Level): Level => (b && LEVELS.indexOf(b) > LEVELS.indexOf(a) ? b : a)

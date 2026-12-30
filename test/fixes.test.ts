@@ -9,7 +9,8 @@ const { addDocument, approveMessage, correctFact, decide } = await import('../li
 const { history, q } = await import('../lib/db')
 const { tooBig } = await import('../lib/labels')
 const { staff } = await import('../lib/policy-system')
-const { play } = await import('./fixtures')
+const { intakeScript, play } = await import('./fixtures')
+const { scripted } = await import('./scripted')
 
 const dir = 'sample-data/submissions/',
   as = (id: string) => staff.find((s) => s.id === id)!,
@@ -94,4 +95,45 @@ test('waiting for the broker survives a correction, but a new document brings th
   await addDocument('SUB-002', as('UA-1'), 'note.txt', text('The two missing years'))
   await play('SUB-002')
   assert.equal((await get('SUB-002')).status, 'ready')
+})
+
+/** Reads the documents again, as if a new file gave this number of employees. */
+async function readAgain(id: string, file: string, employees: number) {
+  await addDocument(id, as('UA-1'), file, text(`Employees ${employees}`))
+  const script = await intakeScript(id)
+  const { facts } = script[1][0][1] as { facts: any[] }
+  Object.assign(
+    facts.find((f) => f.field === 'employees'),
+    { value: employees, file, quote: `Employees ${employees}` },
+  )
+  await runNext(id, scripted(script))
+}
+const disagreements = async (id: string) =>
+  (await get(id)).data.findings.filter((f) => f.title === 'A newer document disagrees with a correction')
+
+test('a correction survives when the documents are read again', async () => {
+  await play('SUB-002')
+  await correctFact('SUB-002', as('UA-1'), (await fact('SUB-002', 'employees')).id, '70', 'Broker phoned')
+  await addDocument('SUB-002', as('UA-1'), 'note.txt', text('The two missing years'))
+  await play('SUB-002') // the application still says 64
+  const kept = await fact('SUB-002', 'employees')
+  assert.equal(kept.value, 70)
+  assert.equal(kept.corrected!.by, 'Marisol Trent, Underwriting assistant')
+  assert.equal((await disagreements('SUB-002')).length, 0)
+})
+test('a third value from a new document becomes a finding, and the correction stays', async () => {
+  await play('SUB-002')
+  await correctFact('SUB-002', as('UA-1'), (await fact('SUB-002', 'employees')).id, '70', 'Broker phoned')
+  await readAgain('SUB-002', 'update.txt', 75)
+  assert.equal((await fact('SUB-002', 'employees')).value, 70)
+  const [found] = await disagreements('SUB-002')
+  assert.match(found.detail, /corrected this to 70.*says 75/)
+  assert.equal(found.sources[0].file, 'update.txt')
+
+  // It stays through another read, and goes once a person settles it.
+  await addDocument('SUB-002', as('UA-1'), 'note.txt', text('Something unrelated'))
+  await runNext('SUB-002', scripted(await intakeScript('SUB-002')))
+  assert.equal((await disagreements('SUB-002')).length, 1)
+  await correctFact('SUB-002', as('UA-1'), (await fact('SUB-002', 'employees')).id, '75', 'New document')
+  assert.equal((await disagreements('SUB-002')).length, 0)
 })

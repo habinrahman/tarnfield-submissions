@@ -9,7 +9,12 @@ export type Fact = {
   field: string
   value: string | number | null
   source: Source | null
-  corrected?: { from: string | number | null; by: string; reason: string }
+  corrected?: {
+    from: string | number | null
+    by: string
+    reason: string
+    read_since?: { value: string | number; source: Source } // a later document gives a third value
+  }
 }
 export type Location = {
   row: number

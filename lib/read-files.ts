@@ -52,7 +52,7 @@ export async function readFile(name: string, bytes: Uint8Array): Promise<FileTex
   return { kind: 'text', text: new TextDecoder().decode(bytes), scan: false, tiny: [] }
 }
 
-const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+export const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 /** Confirms that a quoted passage really is in the document it is credited to. */
 export function checkQuote(
   files: { name: string; read: FileText }[],

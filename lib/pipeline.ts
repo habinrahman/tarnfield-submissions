@@ -4,11 +4,11 @@ import { investigate } from './agents/investigator'
 import { recommend } from './agents/recommender'
 import type { Client } from './agents/loop'
 import { log, q, sha } from './db'
-import { higher, money } from './labels'
+import { FIELD, higher, money } from './labels'
 import { broker, brokers, hazard, searchRecords } from './policy-system'
-import { readFile } from './read-files'
+import { readFile, squash } from './read-files'
 import { evaluate } from './rules'
-import { Problem, type Data, type Doc, type Finding, type Submission } from './types'
+import { Problem, type Data, type Doc, type Fact, type Finding, type Submission } from './types'
 
 export { Problem }
 
@@ -99,6 +99,20 @@ async function duplicatesOf(s: Submission) {
       Math.abs(Date.parse(o.received) - Date.parse(s.received)) < 90 * 864e5,
   )
 }
+/** Puts people's corrections back after the documents are read again. Nothing a person entered is lost. */
+function keepCorrections(before: Fact[], after: Fact[], isNew: (file: string) => boolean): Fact[] {
+  const same = (a: unknown, b: unknown) => squash(String(a ?? '')) === squash(String(b ?? ''))
+  return after.map((read) => {
+    const old = before.find((x) => x.field === read.field && x.corrected)
+    if (!old?.corrected) return read
+    let { read_since } = old.corrected
+    if (read.value !== null && read.source && isNew(read.source.file)) {
+      const known = same(read.value, old.value) || same(read.value, old.corrected.from)
+      read_since = known ? undefined : { value: read.value, source: read.source }
+    }
+    return { ...old, id: read.id, corrected: { ...old.corrected, read_since } }
+  })
+}
 /** Problems that arithmetic or the file itself proves, so no agent is needed to find them. */
 function checks(d: Data, docs: Doc[]): Finding[] {
   const out: Omit<Finding, 'id'>[] = [],
@@ -122,6 +136,16 @@ function checks(d: Data, docs: Doc[]): Finding[] {
       found_by: 'check',
       sources: claimed.source ? [claimed.source] : [],
     })
+  for (const { field, value, corrected: c } of d.facts)
+    if (c?.read_since)
+      out.push({
+        title: 'A newer document disagrees with a correction',
+        detail: `${FIELD[field]}: ${c.by} corrected this to ${value}. A document added since says ${c.read_since.value}. The correction is still used. Correct it again if the new document is right.`,
+        severity: 'important',
+        needs_broker: false,
+        found_by: 'check',
+        sources: [c.read_since.source],
+      })
   for (const f of docs)
     for (const t of f.read.tiny)
       out.push({
@@ -198,8 +222,14 @@ export async function runNext(id: string, client?: Client): Promise<{ done: bool
         client,
       )
       const { referred_to } = s.data
+      const [last] = await q(
+        `select payload from events where submission_id=$1 and kind='agent_intake' order by n desc limit 1`,
+        [id],
+      )
+      const readBefore: string[] = last ? JSON.parse(last.payload).files.map((f: any) => f.sha256) : []
+      const isNew = (file: string) => !readBefore.includes(docs.find((d) => d.name === file)?.sha256 ?? '')
       s.data = {
-        facts: out.facts,
+        facts: keepCorrections(s.data.facts, out.facts, isNew),
         losses: out.losses,
         schedule: out.schedule,
         findings: [],

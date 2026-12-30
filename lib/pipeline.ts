@@ -127,19 +127,21 @@ export async function addCopy(id: string, by: string): Promise<{ id: string; ids
 }
 
 const factOf = (d: Data, f: string) => d.facts.find((x) => x.field === f)?.value as string | null | undefined
-/** The same business sent by a different broker within 90 days. */
-export async function duplicatesOf(s: Submission) {
+/** Other files for the same business within 90 days, from any broker. */
+async function sameBusiness(s: Submission) {
   const fein = factOf(s.data, 'fein')
   if (!fein) return []
   return (await listSubmissions()).filter(
     (o) =>
       o.id !== s.id &&
       o.copy_group === s.copy_group &&
-      o.broker_id !== s.broker_id &&
       factOf(o.data, 'fein') === fein &&
       Math.abs(Date.parse(o.received) - Date.parse(s.received)) < 90 * 864e5,
   )
 }
+/** The same business sent by a different broker. */
+export const duplicatesOf = async (s: Submission) =>
+  (await sameBusiness(s)).filter((o) => o.broker_id !== s.broker_id)
 /** Puts people's corrections back after the documents are read again. Nothing a person entered is lost. */
 function keepCorrections(before: Fact[], after: Fact[], isNew: (file: string) => boolean): Fact[] {
   const same = (a: unknown, b: unknown) => squash(String(a ?? '')) === squash(String(b ?? ''))
@@ -155,7 +157,7 @@ function keepCorrections(before: Fact[], after: Fact[], isNew: (file: string) =>
   })
 }
 /** Problems that arithmetic or the file itself proves, so no agent is needed to find them. */
-function checks(d: Data, docs: Doc[]): Finding[] {
+function checks(d: Data, docs: Doc[], earlier?: Submission): Finding[] {
   const out: Omit<Finding, 'id'>[] = [],
     { schedule: s, losses: l } = d
   if (s?.stated_total && s.stated_total !== s.total)
@@ -176,6 +178,16 @@ function checks(d: Data, docs: Doc[]): Finding[] {
       needs_broker: false,
       found_by: 'check',
       sources: claimed.source ? [claimed.source] : [],
+    })
+  if (earlier)
+    out.push({
+      title: 'The same broker sent this business before',
+      detail: `${earlier.id} has the same FEIN and broker, and arrived first. Check whether this replaces it before anyone decides both.`,
+      severity: 'important',
+      needs_broker: false,
+      found_by: 'check',
+      sources: [d.facts.find((f) => f.field === 'fein')?.source].filter((x) => !!x),
+      see: earlier.id,
     })
   for (const { field, value, corrected: c } of d.facts)
     if (c?.read_since)
@@ -201,7 +213,11 @@ function checks(d: Data, docs: Doc[]): Finding[] {
 }
 /** Re-runs the rules in code. If the results move, the recommendation is marked out of date. */
 export async function refreshRules(s: Submission, because: string) {
-  const twins = await duplicatesOf(s),
+  const others = await sameBusiness(s),
+    twins = others.filter((o) => o.broker_id !== s.broker_id),
+    first = others
+      .filter((o) => o.broker_id === s.broker_id && o.received + o.id < s.received + s.id)
+      .sort((a, b) => (a.received + a.id).localeCompare(b.received + b.id))[0],
     before = s.data.rules
   s.data.rules = evaluate(s.data, {
     received: s.received,
@@ -213,7 +229,7 @@ export async function refreshRules(s: Submission, because: string) {
     })),
   })
   s.data.findings = [
-    ...checks(s.data, await getDocs(s.id)),
+    ...checks(s.data, await getDocs(s.id), first),
     ...s.data.findings.filter((f) => f.found_by === 'agent'),
   ]
   const sig = (r?: Data['rules']) =>
@@ -226,7 +242,7 @@ export async function refreshRules(s: Submission, because: string) {
     })
     if (s.data.recommendation) s.data.stale = because
   }
-  return twins
+  return others
 }
 
 const COULD_NOT_FINISH =
@@ -277,7 +293,7 @@ export async function runNext(id: string, client?: Client): Promise<{ done: bool
         lookups: [],
         referred_to,
       }
-      const twins = await refreshRules(s, 'Documents read')
+      const others = await refreshRules(s, 'Documents read')
       s.stage = 'investigate'
       s.assigned = higher(s.data.rules!.authority, referred_to)
       await save(s)
@@ -289,16 +305,19 @@ export async function runNext(id: string, client?: Client): Promise<{ done: bool
         schedule: s.data.schedule,
         rules: s.data.rules,
       })
-      for (const t of twins)
+      for (const t of others)
         if (t.data.rules && !['quoted', 'declined'].includes(t.status)) {
           const fresh = (await getSubmission(t.id))!
           await refreshRules(fresh, `${id} arrived for the same business`)
-          if (fresh.data.stale) fresh.stage = 'investigate'
-          if (fresh.status === 'waiting_broker') fresh.status = 'ready' // there is something new to ask
+          if (fresh.data.stale) {
+            fresh.stage = 'investigate'
+            if (fresh.status === 'waiting_broker') fresh.status = 'ready' // there is something new to ask
+          }
           await save(fresh)
         }
     } else if (s.stage === 'investigate') {
-      const twins = await refreshRules(s, 'Checked again before investigating')
+      await refreshRules(s, 'Checked again before investigating')
+      const twins = await duplicatesOf(s)
       const { out, trace } = await investigate(
         s.data,
         docs,

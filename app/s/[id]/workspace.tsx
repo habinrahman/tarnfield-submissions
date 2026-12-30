@@ -269,6 +269,7 @@ export function Workspace({
                         {f.sources.map((x, i) => (
                           <Src key={i} x={x} />
                         ))}
+                        {f.see && <Link href={`/s/${f.see}`}>Open {f.see}</Link>}
                         {f.found_by === 'check' && <span className="hint"> Found by code.</span>}
                       </span>
                     </li>

@@ -219,3 +219,18 @@ test('rule D2 ignores a decline dated after the email was received', () => {
   assert.ok(!hits('2026-12-29').includes('D2'))
   assert.ok(!hits('2023-11-12').includes('D2')) // more than 36 months before
 })
+
+test('the same broker sending the same business again is flagged, with a link to the first file', async () => {
+  await play('SUB-001')
+  const email = readFileSync(`${dir}SUB-001-halden-office-supply/email.eml`, 'utf8')
+  const again = await receiveEmail(text(email.replace('<sub-001@', '<sub-001-again@')))
+  await play(again, 'intake', 'SUB-001')
+  const flagged = async (id: string) =>
+    (await get(id)).data.findings.filter((f) => f.title === 'The same broker sent this business before')
+  assert.equal((await flagged(again))[0].see, 'SUB-001')
+  assert.equal((await flagged('SUB-001')).length, 0) // the first one is not the repeat
+
+  const { id } = await copySample('SUB-001', as('UW-1'))
+  await play(id, 'intake', 'SUB-001')
+  assert.equal((await flagged(id)).length, 0) // a fresh copy is not a repeat
+})

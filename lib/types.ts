@@ -62,6 +62,7 @@ export type Finding = {
   severity: 'blocker' | 'important' | 'note'
   needs_broker: boolean
   found_by: 'agent' | 'check'
+  see?: string // another submission to open
   sources: Source[]
 }
 export type Message = { subject: string; body: string }

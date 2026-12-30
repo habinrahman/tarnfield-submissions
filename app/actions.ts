@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { q } from '@/lib/db'
+import { tooBig } from '@/lib/labels'
 import { addDocument, approveMessage, correctFact, decide } from '@/lib/people'
 import { Problem, receiveEmail } from '@/lib/pipeline'
 import { me } from '@/lib/session'
@@ -42,10 +43,16 @@ export async function correctAction(_: Result, f: FormData) {
     return 'Detail corrected.'
   })
 }
+function chosenFile(f: FormData, ifNone: string) {
+  const file = f.get('file') as File | null
+  if (!file?.size) throw new Problem(ifNone)
+  const big = tooBig(file.size)
+  if (big) throw new Problem(big)
+  return file
+}
 export async function documentAction(_: Result, f: FormData) {
   return attempt(async () => {
-    const file = f.get('file') as File | null
-    if (!file?.size) throw new Problem('Choose a file first.')
+    const file = chosenFile(f, 'Choose a file first.')
     await addDocument(
       text(f, 'id'),
       await me(),
@@ -58,8 +65,7 @@ export async function documentAction(_: Result, f: FormData) {
 export async function receiveAction(_: Result, f: FormData): Promise<Result> {
   let id = ''
   const r = await attempt(async () => {
-    const file = f.get('file') as File | null
-    if (!file?.size) throw new Problem('Choose a saved email first.')
+    const file = chosenFile(f, 'Choose a saved email first.')
     if ((await q('select count(*)::int as n from submissions'))[0].n >= 200)
       throw new Problem('This demo is full.')
     id = await receiveEmail(new Uint8Array(await file.arrayBuffer()))

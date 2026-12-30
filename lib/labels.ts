@@ -70,3 +70,7 @@ export const isDate = (s: string) => {
   const d = new Date(`${s}T00:00:00Z`)
   return /^\d{4}-\d\d-\d\d$/.test(s) && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s
 }
+/** The largest file the web app takes. The host refuses requests a little above this size. */
+export const MAX_MB = 4
+export const tooBig = (bytes: number) =>
+  bytes > MAX_MB * 1024 * 1024 ? `That file is over ${MAX_MB} MB, which is the limit for this demo.` : null

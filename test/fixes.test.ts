@@ -7,6 +7,7 @@ delete process.env.DATABASE_URL
 const { receiveEmail, getSubmission } = await import('../lib/pipeline')
 const { correctFact } = await import('../lib/people')
 const { q } = await import('../lib/db')
+const { tooBig } = await import('../lib/labels')
 const { staff } = await import('../lib/policy-system')
 const { play } = await import('./fixtures')
 
@@ -14,6 +15,11 @@ const dir = 'sample-data/submissions/',
   as = (id: string) => staff.find((s) => s.id === id)!
 const get = async (id: string) => (await getSubmission(id))!
 const fact = async (id: string, field: string) => (await get(id)).data.facts.find((f) => f.field === field)!
+
+test('a file over the limit is refused with a plain message', () => {
+  assert.equal(tooBig(4 * 1024 * 1024), null)
+  assert.match(tooBig(4 * 1024 * 1024 + 1)!, /over 4 MB/)
+})
 
 // Every test starts from the nine untouched samples.
 beforeEach(async () => {

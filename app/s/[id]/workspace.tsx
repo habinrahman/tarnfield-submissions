@@ -2,8 +2,8 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { correctAction, decideAction, documentAction, messageAction } from '@/app/actions'
-import { keepText, Note, RunAgents } from '@/app/forms'
-import { day, FIELD, LEVEL, LEVELS, money, STATUS, STEP, time } from '@/lib/labels'
+import { checkSize, keepText, Note, RunAgents } from '@/app/forms'
+import { day, FIELD, LEVEL, LEVELS, MAX_MB, money, STATUS, STEP, time } from '@/lib/labels'
 import type { Fact, Source, Staff, Submission } from '@/lib/types'
 
 type D = {
@@ -543,12 +543,15 @@ function Detail({ f, id, can, open }: { f: Fact; id: string; can: boolean; open:
   )
 }
 function AddDoc({ id }: { id: string }) {
-  const [r, go, busy] = useActionState(documentAction, null)
+  const [r, go, busy] = useActionState(checkSize(documentAction), null)
   return (
     <form action={go} className="panel">
       <input type="hidden" name="id" value={id} />
       <h2>Add a document from the broker</h2>
-      <p>A file with the same name replaces the old one. The old one stays on the record.</p>
+      <p>
+        PDF, .xlsx or text, up to {MAX_MB} MB. A file with the same name replaces the old one. The old one
+        stays on the record.
+      </p>
       <label htmlFor="doc" className="sr">
         Document
       </label>

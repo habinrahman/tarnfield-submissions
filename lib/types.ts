@@ -94,7 +94,9 @@ export type Submission = {
   stage: Stage
   assigned: Level
   data: Data
-  running_since: string | null
+  holder: string | null // who is working on it now, see lib/lock.ts
+  alive_at: string | null
+  note: string | null // something that happened elsewhere, for the next holder to deal with
   copy_of: string | null // the sample this is a fresh copy of
   copy_group: string // files only see others in their own group. Empty for everything that arrived by email
   error: string | null

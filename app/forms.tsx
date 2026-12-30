@@ -1,6 +1,6 @@
 'use client'
 import { useRouter } from 'next/navigation'
-import { startTransition, useActionState, useState, type FormEvent } from 'react'
+import { startTransition, useActionState, useEffect, useState, type FormEvent } from 'react'
 import { MAX_MB, tooBig } from '@/lib/labels'
 import { actAs, receiveAction, type Result } from './actions'
 
@@ -61,64 +61,70 @@ const DOING: Record<string, string> = {
   investigate: 'Checking records and comparing documents',
   recommend: 'Weighing the recommendation',
 }
+/** Loads the page again every few seconds while the agents are working. */
+export function KeepFresh() {
+  const router = useRouter()
+  useEffect(() => {
+    const timer = setInterval(() => router.refresh(), 2500)
+    return () => clearInterval(timer)
+  }, [router])
+  return null
+}
+/** The agents run on the server, so this only starts them and shows how far they are. */
 export function RunAgents({
   id,
   stage,
+  running,
   error,
   label,
 }: {
   id: string
   stage: string
+  running: boolean
   error: string | null
   label: string
 }) {
-  const [at, setAt] = useState<string | null>(null),
-    [bad, setBad] = useState(error),
+  const [refused, setRefused] = useState<string | null>(null),
+    [starting, setStarting] = useState(false),
     router = useRouter()
-  async function run() {
-    setBad(null)
-    let s = stage
-    while (s !== 'done') {
-      setAt(s)
-      const res = await fetch(`/api/run/${id}`, { method: 'POST' }).catch(() => null),
-        body = await res?.json().catch(() => null)
-      if (!res?.ok || !body) {
-        setBad(
-          body?.error ?? 'The connection dropped. Finished steps are saved, so you can carry on from here.',
-        )
-        break
-      }
-      s = body.stage
-      router.refresh()
+  async function start() {
+    setStarting(true)
+    setRefused(null)
+    const res = await fetch(`/api/run/${id}`, { method: 'POST' }).catch(() => null)
+    if (!res?.ok) {
+      const body = await res?.json().catch(() => null)
+      setRefused(body?.error ?? 'The connection dropped. Check your connection and try again.')
     }
-    setAt(null)
+    startTransition(() => {
+      router.refresh()
+      setStarting(false)
+    })
   }
+  const steps = Object.keys(DOING),
+    bad = refused ?? error
   return (
     <div className="run" aria-live="polite">
-      {at ? (
+      {running ? (
         <>
+          <KeepFresh />
           <ol>
-            {Object.keys(DOING).map((k) => (
+            {steps.map((k) => (
               <li
                 key={k}
-                className={
-                  k === at
-                    ? 'now'
-                    : Object.keys(DOING).indexOf(k) < Object.keys(DOING).indexOf(at)
-                      ? 'past'
-                      : ''
-                }
+                className={k === stage ? 'now' : steps.indexOf(k) < steps.indexOf(stage) ? 'past' : ''}
               >
                 {DOING[k]}
               </li>
             ))}
           </ol>
-          <p>This usually takes a minute or two. You can leave this page and come back.</p>
+          <p>This usually takes a few minutes. You can leave this page. The agents carry on without you.</p>
         </>
       ) : (
-        <button onClick={run}>{label}</button>
+        <button onClick={start} disabled={starting}>
+          {starting ? 'Starting' : label}
+        </button>
       )}
-      {bad && <p className="note bad">{bad}</p>}
+      {!running && bad && <p className="note bad">{bad}</p>}
     </div>
   )
 }

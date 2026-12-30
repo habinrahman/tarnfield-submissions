@@ -2,10 +2,11 @@
 import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { after } from 'next/server'
 import { q } from '@/lib/db'
 import { tooBig } from '@/lib/labels'
 import { addDocument, approveMessage, copySample, correctFact, decide } from '@/lib/people'
-import { Problem, receiveEmail } from '@/lib/pipeline'
+import { getSubmission, Problem, receiveEmail, startRuns } from '@/lib/pipeline'
 import { me } from '@/lib/session'
 
 export type Result = { error?: string; ok?: string } | null
@@ -70,7 +71,9 @@ export async function copyAction(_: Result, f: FormData): Promise<Result> {
   let id = ''
   const r = await attempt(async () => {
     await checkRoom()
-    id = (await copySample(text(f, 'id'), await me())).id
+    const copy = await copySample(text(f, 'id'), await me())
+    id = copy.id
+    after(await startRuns(copy.ids))
     return 'Copy added.'
   })
   if (id) redirect(`/s/${id}`)
@@ -82,6 +85,8 @@ export async function receiveAction(_: Result, f: FormData): Promise<Result> {
     const file = chosenFile(f, 'Choose a saved email first.')
     await checkRoom()
     id = await receiveEmail(new Uint8Array(await file.arrayBuffer()))
+    // The same email sent twice opens the file we already have, which may be finished.
+    if ((await getSubmission(id))!.stage === 'intake') after(await startRuns([id]))
     return 'Received.'
   })
   if (id) redirect(`/s/${id}`)

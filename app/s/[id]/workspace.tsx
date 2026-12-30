@@ -39,6 +39,7 @@ const show = (f: Fact) =>
 export function Workspace({
   s,
   user,
+  running,
   seconds,
   broker,
   docs,
@@ -47,6 +48,7 @@ export function Workspace({
 }: {
   s: Submission
   user: Staff
+  running: boolean // the agents are working right now
   seconds: number // how long the agents took
   broker: { name: string; contact: string; email: string }
   docs: D[]
@@ -134,6 +136,7 @@ export function Workspace({
               <RunAgents
                 id={s.id}
                 stage={s.stage}
+                running={running}
                 error={s.error}
                 label={r ? 'Run the agents again' : s.stage === 'intake' ? 'Start the agents' : 'Carry on'}
               />

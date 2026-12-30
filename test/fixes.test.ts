@@ -4,7 +4,9 @@ import { beforeEach, test } from 'node:test'
 process.env.LOCAL_DB = 'memory://'
 process.env.DAILY_AGENT_STEPS = '9999'
 delete process.env.DATABASE_URL
-const { agentSeconds, receiveEmail, getSubmission, runNext } = await import('../lib/pipeline')
+const { agentSeconds, receiveEmail, getSubmission, runNext, startRun, startRuns } =
+  await import('../lib/pipeline')
+const { isHeld } = await import('../lib/lock')
 const { addDocument, approveMessage, copySample, correctFact, decide } = await import('../lib/people')
 const { evaluate } = await import('../lib/rules')
 const { history, log, q } = await import('../lib/db')
@@ -181,6 +183,7 @@ test('declining SUB-001 leaves a fresh copy as a clean quote', async () => {
   await decide(id, as('UW-1'), 'quote', why)
 })
 test('the two hotel files are copied as a pair, and the originals do not change', async () => {
+  await assert.rejects(copySample('SUB-006', as('UW-2')), /not read this one yet/)
   await playHotels()
   const originals = async () =>
     JSON.stringify([
@@ -243,4 +246,121 @@ test('the time shown is the latest run of each agent, added up from the record',
   await ran('agent_recommend', 12)
   assert.deepEqual(await agentSeconds(), { 'SUB-001': 82 })
   assert.equal(took(82), '1 min 22 sec')
+})
+
+const hotels = 'Meridian Lane Hospitality' // only SUB-006 goes by this name
+/** Plays all three agents for SUB-001, or for both hotels at once. It says "quote" unless it was shown rule D1. */
+async function allAgents(...ids: string[]) {
+  const scripts = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await intakeScript(id)])))
+  const refs = ['schedule']
+  return {
+    messages: {
+      create: async (body: any) => {
+        const seen = JSON.stringify(body.messages[0]),
+          id = ids.length === 1 ? ids[0] : seen.includes(hotels) ? 'SUB-006' : 'SUB-005',
+          turn = (body.messages.length - 1) / 2,
+          has = (tool: string) => body.tools.some((t: any) => t.name === tool)
+        await new Promise((r) => setTimeout(r, 5)) // lets the other run take its turn
+        const calls = has('record_facts')
+          ? scripts[id][turn]
+          : has('submit_findings')
+            ? turn === 0
+              ? [['search_policy_system', { fein: '00-8812476', name: null }]]
+              : [
+                  [
+                    'submit_findings',
+                    { findings: [], broker_message: { subject: 'Letter', body: 'Please send it.' } },
+                  ],
+                ]
+            : [
+                [
+                  'submit_recommendation',
+                  {
+                    step: seen.includes('D1') ? 'refer' : 'quote',
+                    summary: 'Test.',
+                    for: [{ text: 'Test.', refs }],
+                    against: [{ text: 'Test.', refs }],
+                    unknowns: [],
+                  },
+                ],
+              ]
+        return scripted([calls]).messages.create(body)
+      },
+    },
+  }
+}
+/** Runs every agent on one file, as the web app does. */
+async function prepare(id: string, agents: any) {
+  const run = await startRun(id, agents)
+  await run()
+}
+/** Makes a run look as if the host had cut it off. */
+const goQuiet = (id: string) => q(`update submissions set alive_at='2026-01-01T00:00:00Z' where id=$1`, [id])
+
+test('one start runs all three agents, and nobody else can touch the file meanwhile', async () => {
+  const agents = await allAgents('SUB-001')
+  const run = await startRun('SUB-001', agents)
+  assert.ok(isHeld(await get('SUB-001')))
+  await assert.rejects(startRun('SUB-001', agents), /working on this submission/)
+  await assert.rejects(
+    addDocument('SUB-001', as('UA-1'), 'note.txt', text('x')),
+    /working on this submission/,
+  )
+  await run()
+  assert.equal((await get('SUB-001')).stage, 'done')
+  assert.ok(!isHeld(await get('SUB-001')))
+  await decide('SUB-001', as('UW-1'), 'quote', why)
+})
+test('a run that was cut short can be taken over, and it can no longer save anything', async () => {
+  const agents = await allAgents('SUB-001')
+  let wakeUp = () => {}
+  const frozen = new Promise<void>((r) => (wakeUp = r))
+  const first = await startRun('SUB-001', {
+    messages: { create: (body: any) => frozen.then(() => agents.messages.create(body)) },
+  })
+  const firstEnds = first()
+  await goQuiet('SUB-001')
+  assert.ok(!isHeld(await get('SUB-001'))) // the page offers "Start the agents" again
+  await prepare('SUB-001', agents)
+  const after = JSON.stringify([await get('SUB-001'), await history('SUB-001')])
+  assert.equal((await get('SUB-001')).stage, 'done')
+
+  wakeUp()
+  await firstEnds
+  assert.equal(JSON.stringify([await get('SUB-001'), await history('SUB-001')]), after)
+})
+test('two hotel files prepared at the same moment both find each other, and neither ends as a quote', async () => {
+  const ids = ['SUB-005', 'SUB-006']
+  const run = await startRuns(ids, await allAgents(...ids))
+  await run()
+  for (const id of ids) {
+    const { stage, data } = await get(id)
+    assert.equal(stage, 'done')
+    assert.ok(!data.stale)
+    assert.ok(data.rules!.hits.some((h) => h.id === 'D1'))
+    assert.equal(data.recommendation!.step, 'refer')
+  }
+})
+test('news about the other broker is read before anyone acts, even if the run it was left for died', async () => {
+  await prepare('SUB-005', await allAgents('SUB-005'))
+  assert.equal((await get('SUB-005')).data.recommendation!.step, 'quote') // it is alone so far
+  await q(`update submissions set holder='a run that died', alive_at=$2 where id=$1`, [
+    'SUB-005',
+    new Date().toISOString(),
+  ])
+  await runNext('SUB-006', scripted(await intakeScript('SUB-006')))
+  assert.match((await get('SUB-005')).note!, /SUB-006 arrived/)
+  await goQuiet('SUB-005')
+  await assert.rejects(decide('SUB-005', as('UW-2'), 'quote', why, true), /not up to date/)
+  assert.equal((await get('SUB-005')).stage, 'investigate')
+})
+test('at the daily limit a new file is kept, and says why the agents did not start', async (t) => {
+  process.env.DAILY_AGENT_STEPS = '0'
+  t.after(() => (process.env.DAILY_AGENT_STEPS = '9999'))
+  const run = await startRuns(['SUB-001'], await allAgents('SUB-001'))
+  await run()
+  const { stage, error, holder } = await get('SUB-001')
+  assert.equal(stage, 'intake')
+  assert.match(error!, /daily limit/)
+  assert.equal(holder, null)
 })

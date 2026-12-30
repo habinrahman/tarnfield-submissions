@@ -1,10 +1,14 @@
 import Link from 'next/link'
 import { day, LEVEL, short, STATUS, STEP, took } from '@/lib/labels'
+import { isHeld } from '@/lib/lock'
 import { agentSeconds, listSubmissions } from '@/lib/pipeline'
 import { broker } from '@/lib/policy-system'
 import { me } from '@/lib/session'
 import type { Submission } from '@/lib/types'
-import { Receive } from './forms'
+import { KeepFresh, Receive } from './forms'
+
+/** How long the agents may keep working on the server after an email is added here. */
+export const maxDuration = 300
 
 const val = (s: Submission, f: string) => s.data.facts.find((x) => x.field === f)?.value
 const start = (s: Submission) => String(val(s, 'effective_date') ?? '9999')
@@ -66,6 +70,7 @@ export default async function Queue() {
         </div>
         <Receive />
       </div>
+      {all.some(isHeld) && <KeepFresh />}
       {groups
         .filter((g) => g[2].length || g[0].startsWith('Ready') || g[0].startsWith('Broker'))
         .map(([title, hint, list]) => (
@@ -82,14 +87,22 @@ export default async function Queue() {
                     <li key={s.id}>
                       <Link href={`/s/${s.id}`}>
                         <span className={`step ${open(s) ? (r && !s.data.stale ? r.step : '') : s.status}`}>
-                          {open(s) ? (r && !s.data.stale ? STEP[r.step] : 'Not ready') : STATUS[s.status]}
+                          {open(s)
+                            ? r && !s.data.stale
+                              ? STEP[r.step]
+                              : isHeld(s)
+                                ? 'Working'
+                                : 'Not ready'
+                            : STATUS[s.status]}
                         </span>
                         <span className="what">
                           <strong>{String(val(s, 'insured') ?? s.subject)}</strong>
                           <span>
-                            {s.data.stale
-                              ? `${s.data.stale}. Run the agents again.`
-                              : (r?.summary ?? 'The agents have not read this yet.')}
+                            {isHeld(s) && s.stage !== 'done'
+                              ? 'The agents are working on this now.'
+                              : s.data.stale
+                                ? `${s.data.stale}. Run the agents again.`
+                                : (r?.summary ?? 'The agents have not finished this yet.')}
                           </span>
                         </span>
                         <span className="meta">

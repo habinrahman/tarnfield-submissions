@@ -5,6 +5,7 @@ import { recommend } from './agents/recommender'
 import type { Client } from './agents/loop'
 import { log, q, sha } from './db'
 import { FIELD, higher, money } from './labels'
+import { letGo, mustHold, Replaced, save, take, whileAlive } from './lock'
 import { broker, brokers, hazard, searchRecords } from './policy-system'
 import { readFile, squash } from './read-files'
 import { evaluate } from './rules'
@@ -20,15 +21,6 @@ export const getDocs = (id: string): Promise<Doc[]> =>
   q('select id, name, sha256, read from files where submission_id=$1 and not superseded order by id', [
     id,
   ]) as any
-const save = (s: Submission) =>
-  q('update submissions set status=$2, stage=$3, assigned=$4, data=$5 where id=$1', [
-    s.id,
-    s.status,
-    s.stage,
-    s.assigned,
-    JSON.stringify(s.data),
-  ])
-
 export async function addFile(id: string, name: string, bytes: Uint8Array) {
   if (!/\.(pdf|xlsx|txt)$/i.test(name)) throw new Problem(`${name} is not a PDF, .xlsx or text file.`)
   let read
@@ -109,6 +101,9 @@ export async function addCopy(id: string, by: string): Promise<{ id: string; ids
   const asked = await getSubmission(id)
   if (!asked) throw new Problem('That submission does not exist.')
   const original = (await getSubmission(asked.copy_of ?? id))!
+  // Until it has been read, nobody knows if another broker sent the same business.
+  if (!original.data.rules)
+    throw new Problem('The agents have not read this one yet. Start them here instead.')
   const set = [original, ...(await duplicatesOf(original))].sort((a, b) => a.id.localeCompare(b.id))
   const group = await nextId(),
     ids: string[] = []
@@ -222,8 +217,8 @@ function checks(d: Data, docs: Doc[], earlier?: Submission): Finding[] {
       })
   return out.map((f, i) => ({ ...f, id: `K${i + 1}` }))
 }
-/** Re-runs the rules in code. If the results move, the recommendation is marked out of date. */
-export async function refreshRules(s: Submission, because: string) {
+/** Re-runs the rules in code. If the results move, it returns true and the recommendation is marked out of date. */
+export async function refreshRules(s: Submission, because: string): Promise<boolean> {
   const others = await sameBusiness(s),
     twins = others.filter((o) => o.broker_id !== s.broker_id),
     first = others
@@ -245,23 +240,22 @@ export async function refreshRules(s: Submission, because: string) {
   ]
   const sig = (r?: Data['rules']) =>
     JSON.stringify([r?.hits.map((h) => [h.id, h.outcome, h.why]), r?.authority])
-  if (before && sig(before) !== sig(s.data.rules)) {
+  const moved = !!before && sig(before) !== sig(s.data.rules)
+  if (moved) {
     await log(s.id, 'Rules (code)', 'rules_changed', {
       because,
-      before: before.hits.map((h) => h.id),
+      before: before!.hits.map((h) => h.id),
       after: s.data.rules,
     })
     if (s.data.recommendation) s.data.stale = because
   }
-  return others
+  return moved
 }
 
 const COULD_NOT_FINISH =
   'The agents could not finish this step. Finished steps are saved, so try again in a few minutes.'
-const STALE_MS = 6 * 60_000
-/** Runs the next agent for a submission. Each call does one step, so no request runs for long. */
-export async function runNext(id: string, client?: Client): Promise<{ done: boolean; stage: string }> {
-  if (!(await getSubmission(id))) throw new Problem('That submission does not exist.')
+
+async function checkLimit() {
   const cap = Number(process.env.DAILY_AGENT_STEPS ?? 90)
   const [{ used }] = await q(
     `select count(*)::int as used from events where kind like 'agent_%' and at > $1`,
@@ -271,16 +265,100 @@ export async function runNext(id: string, client?: Client): Promise<{ done: bool
     throw new Problem(
       'The daily limit on agent runs for this demo has been reached. It resets at midnight UTC.',
     )
-  const [claimed] = await q(
-    'update submissions set running_since=$2, error=null where id=$1 and (running_since is null or running_since < $3) returning id',
-    [id, new Date().toISOString(), new Date(Date.now() - STALE_MS).toISOString()],
-  )
-  if (!claimed) throw new Problem('The agents are already working on this submission.')
+}
+
+/** Leaves a note on another file for the same business. If nobody is working on that file, it is read now. */
+async function leaveNote(id: string, note: string) {
+  await q('update submissions set note=$2 where id=$1', [id, note])
+  await asHolder(id, async () => {}).catch(() => {}) // refused if someone holds it. They will read the note.
+}
+/** Checks the rules again because of a note. Returns true if the agents must look at the file again. */
+async function readNote(id: string, holder: string): Promise<boolean> {
+  const s = (await getSubmission(id))!
+  if (!s.note) return false
+  await q('update submissions set note=null where id=$1 and holder=$2 and note=$3', [id, holder, s.note])
+  if (s.status === 'quoted' || s.status === 'declined') return false
+  const moved = await refreshRules(s, s.note)
+  if (moved) {
+    if (s.stage !== 'intake') s.stage = 'investigate'
+    if (s.status === 'waiting_broker') s.status = 'ready' // there is something new to ask
+  }
+  await save(s, holder)
+  return moved
+}
+/** Does some work, then lets go of the file. Notes are read before the work starts and before letting go. */
+async function thenLetGo<T>(id: string, holder: string, work: () => Promise<T>): Promise<T> {
+  try {
+    return await whileAlive(id, holder, async () => {
+      await readNote(id, holder)
+      return work()
+    })
+  } finally {
+    while (!(await letGo(id, holder))) await readNote(id, holder)
+  }
+}
+export async function asHolder<T>(id: string, work: (holder: string) => Promise<T>): Promise<T> {
+  if (!(await getSubmission(id))) throw new Problem('That submission does not exist.')
+  const holder = await take(id)
+  return thenLetGo(id, holder, () => work(holder))
+}
+
+type Progress = { done: boolean; stage: string }
+/** Runs only the next agent. */
+export async function runNext(id: string, client?: Client): Promise<Progress> {
+  return asHolder(id, (holder) => step(id, holder, client))
+}
+/**
+ * Runs all the agents that are left. It takes the file straight away, so a second start is refused, and
+ * hands back the work, so the web app can answer the browser first. If the host cuts the work short,
+ * finished steps are kept and the next run carries on from there.
+ */
+export async function startRun(id: string, client?: Client): Promise<() => Promise<void>> {
+  if (!(await getSubmission(id))) throw new Problem('That submission does not exist.')
+  await checkLimit()
+  const holder = await take(id)
+  return () =>
+    thenLetGo(id, holder, async () => {
+      for (;;) {
+        const { done } = await step(id, holder, client)
+        const lookAgain = await readNote(id, holder)
+        if (done && !lookAgain) return
+      }
+    }).catch((e) => {
+      if (!(e instanceof Problem)) console.error(`${id}, run stopped:`, e) // a Problem is already on the file
+    })
+}
+
+/** Starts several files at once. A file that cannot start is kept, and shows why. */
+export async function startRuns(ids: string[], client?: Client): Promise<() => Promise<void>> {
+  const start = (id: string) =>
+    startRun(id, client).catch(async (e) => {
+      if (!(e instanceof Problem)) throw e
+      await q('update submissions set error=$2 where id=$1 and holder is null', [id, e.message])
+      return async () => {}
+    })
+  const runs = await Promise.all(ids.map(start))
+  return async () => {
+    await Promise.all(runs.map((run) => run()))
+    // Two files for one business can finish together, and the last note can send one of them back.
+    for (const id of ids) {
+      const s = (await getSubmission(id))!
+      if (s.stage === 'done' || s.error) continue
+      const run = await start(id)
+      await run()
+    }
+  }
+}
+
+/** One agent's turn. Nothing is saved or logged if another run has taken over meanwhile. */
+async function step(id: string, holder: string, client?: Client): Promise<Progress> {
+  await q('update submissions set error=null where id=$1 and holder=$2', [id, holder])
   const s = (await getSubmission(id))!
   try {
+    if (s.stage === 'done') return { done: true, stage: 'done' }
+    await checkLimit()
     if (!client && !process.env.ANTHROPIC_API_KEY)
       throw new Problem('The agents are not connected yet. Set ANTHROPIC_API_KEY.')
-    if (s.stage === 'done') return { done: true, stage: 'done' }
     const docs = await getDocs(id),
       b = broker(s.broker_id)!
     if (s.stage === 'intake') {
@@ -289,6 +367,7 @@ export async function runNext(id: string, client?: Client): Promise<{ done: bool
         docs.map((d) => ({ ...d, bytes: bytes.find((x) => x.id === d.id)!.bytes })),
         client,
       )
+      await mustHold(id, holder)
       const { referred_to } = s.data
       const [last] = await q(
         `select payload from events where submission_id=$1 and kind='agent_intake' order by n desc limit 1`,
@@ -304,10 +383,10 @@ export async function runNext(id: string, client?: Client): Promise<{ done: bool
         lookups: [],
         referred_to,
       }
-      const others = await refreshRules(s, 'Documents read')
+      await refreshRules(s, 'Documents read')
       s.stage = 'investigate'
       s.assigned = higher(s.data.rules!.authority, referred_to)
-      await save(s)
+      await save(s, holder)
       await log(id, 'Intake agent', 'agent_intake', {
         trace,
         files: docs.map((d) => ({ name: d.name, sha256: d.sha256 })),
@@ -316,16 +395,10 @@ export async function runNext(id: string, client?: Client): Promise<{ done: bool
         schedule: s.data.schedule,
         rules: s.data.rules,
       })
-      for (const t of others)
-        if (t.data.rules && !['quoted', 'declined'].includes(t.status)) {
-          const fresh = (await getSubmission(t.id))!
-          await refreshRules(fresh, `${id} arrived for the same business`)
-          if (fresh.data.stale) {
-            fresh.stage = 'investigate'
-            if (fresh.status === 'waiting_broker') fresh.status = 'ready' // there is something new to ask
-          }
-          await save(fresh)
-        }
+      // Looked up after saving, so that of two files read at the same time, at least one sees the other.
+      for (const o of await sameBusiness(s))
+        if (o.data.rules && o.status !== 'quoted' && o.status !== 'declined')
+          await leaveNote(o.id, `${id} arrived for the same business`)
     } else if (s.stage === 'investigate') {
       await refreshRules(s, 'Checked again before investigating')
       const twins = await duplicatesOf(s)
@@ -374,11 +447,12 @@ export async function runNext(id: string, client?: Client): Promise<{ done: bool
         },
         client,
       )
+      await mustHold(id, holder)
       s.data.findings = [...s.data.findings.filter((f) => f.found_by === 'check'), ...out.findings]
       s.data.message = out.message
       s.data.lookups = trace.calls.filter((c) => c.ok && c.tool !== 'submit_findings')
       s.stage = 'recommend'
-      await save(s)
+      await save(s, holder)
       await log(id, 'Investigator agent', 'agent_investigate', {
         trace,
         findings: s.data.findings,
@@ -386,6 +460,7 @@ export async function runNext(id: string, client?: Client): Promise<{ done: bool
       })
     } else {
       const { out, trace } = await recommend(s.data, client)
+      await mustHold(id, holder)
       s.data.recommendation = out
       delete s.data.stale
       s.stage = 'done'
@@ -393,7 +468,7 @@ export async function runNext(id: string, client?: Client): Promise<{ done: bool
       if (s.data.referred_to) s.status = 'referred'
       else if (s.status !== 'waiting_broker') s.status = 'ready'
       s.assigned = higher(s.data.rules!.authority, s.data.referred_to)
-      await save(s)
+      await save(s, holder)
       await log(id, 'Recommender agent', 'agent_recommend', {
         trace,
         recommendation: out,
@@ -402,13 +477,13 @@ export async function runNext(id: string, client?: Client): Promise<{ done: bool
     }
     return { done: s.stage === 'done', stage: s.stage }
   } catch (e: any) {
+    if (e instanceof Replaced) throw e
     // The real cause goes to the server log only. It can hold account details, such as an unpaid balance.
     if (!(e instanceof Problem)) console.error(`${id}, ${s.stage} step failed:`, e?.stack ?? e)
     const message = e instanceof Problem ? e.message : COULD_NOT_FINISH
+    await mustHold(id, holder)
     await q('update submissions set error=$2 where id=$1', [id, message])
     await log(id, 'System', 'agent_failed', { stage: s.stage, message })
     throw new Problem(message)
-  } finally {
-    await q('update submissions set running_since=null where id=$1', [id])
   }
 }

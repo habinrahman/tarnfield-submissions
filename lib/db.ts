@@ -5,7 +5,7 @@ const SCHEMA = `
 create table if not exists submissions (
   id text primary key, message_id text unique not null, received text not null, broker_id text not null, subject text not null,
   status text not null default 'new', stage text not null default 'intake', assigned text not null default 'underwriter',
-  data jsonb not null default '{"facts":[],"findings":[],"lookups":[]}', running_since text, error text,
+  data jsonb not null default '{"facts":[],"findings":[],"lookups":[]}', holder text, alive_at text, note text, error text,
   copy_of text, copy_group text not null default '');
 create table if not exists files (
   id serial primary key, submission_id text not null references submissions(id), name text not null, sha256 text not null,

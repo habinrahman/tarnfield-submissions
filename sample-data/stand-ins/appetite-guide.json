@@ -1,0 +1,24 @@
+{
+  "version": "2026.12-assumed-1",
+  "note": "Dana Whitfield confirmed the authority limits and that anything outside the guide is declined or, as an exception, referred whatever its size. The individual rules and thresholds below are assumed.",
+  "authority": [
+    {"level":"underwriter","label":"Underwriter","max_total_insured_value":10000000},
+    {"level":"senior_underwriter","label":"Senior underwriter","max_total_insured_value":50000000},
+    {"level":"cuo","label":"Chief Underwriting Officer","max_total_insured_value":null}
+  ],
+  "rules": [
+    {"id":"A1","name":"Industry we do not accept","outcome":"decline","naics":{"325998":"Fireworks and miscellaneous chemicals","238160":"Roofing contractors","722410":"Bars and nightclubs"}},
+    {"id":"A2","name":"Industry that must be referred","outcome":"refer","naics":{"326199":"Plastics products manufacturing","321999":"Miscellaneous wood products","493120":"Refrigerated storage"}},
+    {"id":"A3","name":"States","decline_states":["AK","HI"],"refer_states":["FL","LA"]},
+    {"id":"A4","name":"Large location without sprinklers","outcome":"refer","location_value_over":10000000},
+    {"id":"A5","name":"Loss ratio over the claims history supplied","outcome":"refer","ratio_over":0.60},
+    {"id":"A6","name":"Old building not updated","outcome":"refer","age_over_years":40,"update_older_than_years":20},
+    {"id":"C1","name":"Required documents missing","outcome":"clarify"},
+    {"id":"C2","name":"Too few years of claims history","outcome":"clarify","min_years":5},
+    {"id":"C3","name":"Claims history out of date","outcome":"clarify","max_days_before_receipt":90},
+    {"id":"C4","name":"Schedule details missing","outcome":"clarify","required":["year_built","construction","sprinklered"]},
+    {"id":"C5","name":"Sprinkler answers contradict each other","outcome":"clarify"},
+    {"id":"D1","name":"Same business from another broker","outcome":"clarify","within_days":90},
+    {"id":"D2","name":"Declined by Tarnfield recently","outcome":"refer","within_months":36}
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "note": "Stand-in for Tarnfield's policy system. Invented.",
+  "brokers": [
+    {
+      "id": "B-101",
+      "name": "Larkmoor Risk Partners",
+      "contact": "Priscilla Oyelaran",
+      "email": "p.oyelaran@larkmoor.example",
+      "appointed": true
+    },
+    {
+      "id": "B-102",
+      "name": "Dunmore & Pike Insurance Brokers",
+      "contact": "Curtis Vandermeer",
+      "email": "cvandermeer@dunmorepike.example",
+      "appointed": true
+    },
+    {
+      "id": "B-103",
+      "name": "Saltgrass Commercial Insurance",
+      "contact": "Renata Quill",
+      "email": "renata.quill@saltgrass.example",
+      "appointed": true
+    }
+  ],
+  "staff": [
+    {
+      "id": "UA-1",
+      "name": "Marisol Trent",
+      "role": "assistant"
+    },
+    {
+      "id": "UW-1",
+      "name": "Graham Osei",
+      "role": "underwriter"
+    },
+    {
+      "id": "UW-2",
+      "name": "Lena Sorrell",
+      "role": "senior_underwriter"
+    },
+    {
+      "id": "CUO",
+      "name": "Victor Amsel",
+      "role": "cuo"
+    },
+    {
+      "id": "CMP",
+      "name": "Iris Feldt",
+      "role": "compliance"
+    }
+  ],
+  "past_records": [
+    {
+      "fein": "00-2095563",
+      "insured": "Corriedale Packaging Co.",
+      "received": "2024-11-06",
+      "broker": "B-103",
+      "decision": "decline",
+      "decided_by": "UW-2",
+      "decided_on": "2024-11-12",
+      "reason": "Two fire losses in three years and no hot-work controls on file."
+    },
+    {
+      "fein": "00-8812476",
+      "insured": "Meridian Lane Hotels LLC",
+      "received": "2025-12-11",
+      "broker": "B-101",
+      "decision": "quote",
+      "decided_by": "UW-1",
+      "decided_on": "2025-12-18",
+      "reason": "Within appetite. Broker reported business stayed with current insurer."
+    }
+  ]
+}

@@ -1,0 +1,145 @@
+{
+  "note": "Stand-in for a hazard data provider. Ratings are invented and do not describe these real ZIP codes. Flood zones AE are high risk. Fire protection class runs from 1 (best) to 10.",
+  "by_zip": {
+    "43228": {
+      "flood_zone": "X",
+      "fire_protection_class": 3,
+      "hail": "moderate"
+    },
+    "45241": {
+      "flood_zone": "X",
+      "fire_protection_class": 3,
+      "hail": "moderate"
+    },
+    "43612": {
+      "flood_zone": "X",
+      "fire_protection_class": 4,
+      "hail": "low"
+    },
+    "83704": {
+      "flood_zone": "X",
+      "fire_protection_class": 3,
+      "hail": "low"
+    },
+    "83642": {
+      "flood_zone": "X",
+      "fire_protection_class": 3,
+      "hail": "low"
+    },
+    "83651": {
+      "flood_zone": "X",
+      "fire_protection_class": 4,
+      "hail": "low"
+    },
+    "61109": {
+      "flood_zone": "X",
+      "fire_protection_class": 3,
+      "hail": "high"
+    },
+    "53546": {
+      "flood_zone": "X",
+      "fire_protection_class": 4,
+      "hail": "moderate"
+    },
+    "27263": {
+      "flood_zone": "X",
+      "fire_protection_class": 4,
+      "hail": "moderate"
+    },
+    "27409": {
+      "flood_zone": "X",
+      "fire_protection_class": 3,
+      "hail": "moderate"
+    },
+    "28602": {
+      "flood_zone": "X",
+      "fire_protection_class": 5,
+      "hail": "moderate"
+    },
+    "37402": {
+      "flood_zone": "AE",
+      "fire_protection_class": 2,
+      "hail": "moderate"
+    },
+    "37902": {
+      "flood_zone": "X",
+      "fire_protection_class": 2,
+      "hail": "moderate"
+    },
+    "28801": {
+      "flood_zone": "AE",
+      "fire_protection_class": 3,
+      "hail": "low"
+    },
+    "16101": {
+      "flood_zone": "X",
+      "fire_protection_class": 6,
+      "hail": "low"
+    },
+    "46809": {
+      "flood_zone": "X",
+      "fire_protection_class": 3,
+      "hail": "high"
+    },
+    "47711": {
+      "flood_zone": "AE",
+      "fire_protection_class": 3,
+      "hail": "moderate"
+    },
+    "49512": {
+      "flood_zone": "X",
+      "fire_protection_class": 3,
+      "hail": "low"
+    },
+    "45414": {
+      "flood_zone": "X",
+      "fire_protection_class": 4,
+      "hail": "high"
+    },
+    "67401": {
+      "flood_zone": "X",
+      "fire_protection_class": 5,
+      "hail": "high"
+    },
+    "67501": {
+      "flood_zone": "X",
+      "fire_protection_class": 5,
+      "hail": "high"
+    },
+    "64801": {
+      "flood_zone": "X",
+      "fire_protection_class": 4,
+      "hail": "high"
+    },
+    "65301": {
+      "flood_zone": "X",
+      "fire_protection_class": 5,
+      "hail": "high"
+    },
+    "73701": {
+      "flood_zone": "X",
+      "fire_protection_class": 4,
+      "hail": "high"
+    },
+    "73401": {
+      "flood_zone": "X",
+      "fire_protection_class": 5,
+      "hail": "high"
+    },
+    "68847": {
+      "flood_zone": "X",
+      "fire_protection_class": 5,
+      "hail": "high"
+    },
+    "68701": {
+      "flood_zone": "AE",
+      "fire_protection_class": 5,
+      "hail": "high"
+    },
+    "32505": {
+      "flood_zone": "AE",
+      "fire_protection_class": 4,
+      "hail": "low"
+    }
+  }
+}

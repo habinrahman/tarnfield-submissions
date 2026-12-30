@@ -1,0 +1,31 @@
+'use client'
+import { useRouter } from 'next/navigation'
+import { useActionState, useState } from 'react'
+import { actAs, receiveAction, type Result } from './actions'
+
+export const Note = ({ r }: { r: Result }) => r ? <p role="status" className={r.error ? 'note bad' : 'note good'}>{r.error ?? r.ok}</p> : null
+export function ActAs({ current, people }: { current: string; people: { id: string; label: string }[] }) {
+  return <form action={actAs} className="actas"><label htmlFor="who">Acting as</label>
+    <select id="who" name="id" key={current} defaultValue={current} onChange={e => e.currentTarget.form!.requestSubmit()}>{people.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</select></form>
+}
+export function Receive() {
+  const [r, go, busy] = useActionState(receiveAction, null)
+  return <form action={go} className="receive"><label htmlFor="eml">Add a broker email (.eml)</label><input id="eml" type="file" name="file" accept=".eml,message/rfc822" /><button className="quiet" disabled={busy}>{busy ? 'Adding' : 'Add to queue'}</button><Note r={r} /></form>
+}
+const DOING: Record<string, string> = { intake: 'Reading the documents', investigate: 'Checking records and comparing documents', recommend: 'Weighing the recommendation' }
+export function RunAgents({ id, stage, error, label }: { id: string; stage: string; error: string | null; label: string }) {
+  const [at, setAt] = useState<string | null>(null), [bad, setBad] = useState(error), router = useRouter()
+  async function run() {
+    setBad(null); let s = stage
+    while (s !== 'done') {
+      setAt(s)
+      const res = await fetch(`/api/run/${id}`, { method: 'POST' }).catch(() => null), body = await res?.json().catch(() => null)
+      if (!res?.ok || !body) { setBad(body?.error ?? 'The connection dropped. Finished steps are saved, so you can carry on from here.'); break }
+      s = body.stage; router.refresh()
+    }
+    setAt(null)
+  }
+  return <div className="run" aria-live="polite">
+    {at ? <><ol>{Object.keys(DOING).map(k => <li key={k} className={k === at ? 'now' : Object.keys(DOING).indexOf(k) < Object.keys(DOING).indexOf(at) ? 'past' : ''}>{DOING[k]}</li>)}</ol><p>This usually takes a minute or two. You can leave this page and come back.</p></> : <button onClick={run}>{label}</button>}
+    {bad && <p className="note bad">{bad}</p>}</div>
+}

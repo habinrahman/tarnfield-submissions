@@ -1,0 +1,12 @@
+node_modules
+.next
+.data*
+.env*
+!.env.example
+next-env.d.ts
+*.tsbuildinfo
+__pycache__
+# Private working notes. Claude Code still reads it.
+CLAUDE.md
+BRIEF.md
+.claude-logs

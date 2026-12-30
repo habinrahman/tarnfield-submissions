@@ -5,12 +5,88 @@ import { day, STATUS, STEP } from '@/lib/labels'
 import { listSubmissions } from '@/lib/pipeline'
 import { broker } from '@/lib/policy-system'
 export default async function Records({ searchParams }: { searchParams: Promise<{ find?: string }> }) {
-  const { find = '' } = await searchParams, all = (await listSubmissions()).reverse()
-  const last: Record<string, any> = Object.fromEntries((await q(`select submission_id, actor, payload from events where kind='decision' order by n`)).map(e => [e.submission_id, { actor: e.actor, ...JSON.parse(e.payload) }]))
-  async function pick() { 'use server'; const ids = (await listSubmissions()).map(s => s.id); if (ids.length) redirect(`/s/${ids[Math.floor(Math.random() * ids.length)]}/record`) }
+  const { find = '' } = await searchParams,
+    all = (await listSubmissions()).reverse()
+  const last: Record<string, any> = Object.fromEntries(
+    (await q(`select submission_id, actor, payload from events where kind='decision' order by n`)).map(
+      (e) => [e.submission_id, { actor: e.actor, ...JSON.parse(e.payload) }],
+    ),
+  )
+  async function pick() {
+    'use server'
+    const ids = (await listSubmissions()).map((s) => s.id)
+    if (ids.length) redirect(`/s/${ids[Math.floor(Math.random() * ids.length)]}/record`)
+  }
   const name = (s: any) => String(s.data.facts.find((f: any) => f.field === 'insured')?.value ?? s.subject)
-  const list = all.filter(s => !find || `${s.id} ${name(s)} ${broker(s.broker_id)?.name} ${last[s.id]?.actor ?? ''}`.toLowerCase().includes(find.toLowerCase()))
-  return <><div className="head"><div><h1>Records</h1><p>What we knew, what was recommended, who decided and why.</p></div><form action={pick}><button className="quiet">Pick a file at random</button></form></div>
-    <form className="find"><label htmlFor="find">Find by business, broker, person or number</label><input id="find" name="find" defaultValue={find} /><button className="quiet">Find</button></form>
-    <div className="scroll"><table className="records"><thead><tr><th>Submission</th><th>Received</th><th>Recommended</th><th>Decision</th><th>Decided by</th></tr></thead><tbody>{list.map(s => { const x = last[s.id]; return <tr key={s.id}><td><Link href={`/s/${s.id}/record`}>{name(s)}</Link><br />{s.id}, {broker(s.broker_id)?.name}</td><td>{day(s.received)}</td><td>{s.data.recommendation ? STEP[s.data.recommendation.step] : 'Not yet'}</td><td>{x ? x.choice === 'refer' ? 'Referred' : STATUS[s.status] : s.status === 'waiting_broker' ? 'Waiting for the broker' : 'Not decided yet'}{x?.differs_from_recommendation && <><br /><em>Differs from recommendation</em></>}</td><td>{x?.actor ?? ''}</td></tr> })}</tbody></table></div>{!list.length && <p className="empty">No records match.</p>}</>
+  const list = all.filter(
+    (s) =>
+      !find ||
+      `${s.id} ${name(s)} ${broker(s.broker_id)?.name} ${last[s.id]?.actor ?? ''}`
+        .toLowerCase()
+        .includes(find.toLowerCase()),
+  )
+  return (
+    <>
+      <div className="head">
+        <div>
+          <h1>Records</h1>
+          <p>What we knew, what was recommended, who decided and why.</p>
+        </div>
+        <form action={pick}>
+          <button className="quiet">Pick a file at random</button>
+        </form>
+      </div>
+      <form className="find">
+        <label htmlFor="find">Find by business, broker, person or number</label>
+        <input id="find" name="find" defaultValue={find} />
+        <button className="quiet">Find</button>
+      </form>
+      <div className="scroll">
+        <table className="records">
+          <thead>
+            <tr>
+              <th>Submission</th>
+              <th>Received</th>
+              <th>Recommended</th>
+              <th>Decision</th>
+              <th>Decided by</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((s) => {
+              const x = last[s.id]
+              return (
+                <tr key={s.id}>
+                  <td>
+                    <Link href={`/s/${s.id}/record`}>{name(s)}</Link>
+                    <br />
+                    {s.id}, {broker(s.broker_id)?.name}
+                  </td>
+                  <td>{day(s.received)}</td>
+                  <td>{s.data.recommendation ? STEP[s.data.recommendation.step] : 'Not yet'}</td>
+                  <td>
+                    {x
+                      ? x.choice === 'refer'
+                        ? 'Referred'
+                        : STATUS[s.status]
+                      : s.status === 'waiting_broker'
+                        ? 'Waiting for the broker'
+                        : 'Not decided yet'}
+                    {x?.differs_from_recommendation && (
+                      <>
+                        <br />
+                        <em>Differs from recommendation</em>
+                      </>
+                    )}
+                  </td>
+                  <td>{x?.actor ?? ''}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      {!list.length && <p className="empty">No records match.</p>}
+    </>
+  )
 }

@@ -23,51 +23,150 @@ Message to the broker
 - Never mention another broker, another submission of the same business, our internal rules, a past decision or a likely outcome. If the same business may have come from more than one broker, ask only for a signed broker of record letter and for confirmation of the values.
 - A person will check and approve it before it goes anywhere.`
 
-type Lookups = { policy: (x: { fein?: string | null; name?: string | null }) => Promise<unknown>; hazard: (zip: string) => unknown }
+type Lookups = {
+  policy: (x: { fein?: string | null; name?: string | null }) => Promise<unknown>
+  hazard: (zip: string) => unknown
+}
 
-export async function investigate(d: Data, docs: Doc[], ctx: { received: string; broker: { name: string; contact: string }; hiddenNames: string[] }, look: Lookups, client?: Client) {
+export async function investigate(
+  d: Data,
+  docs: Doc[],
+  ctx: { received: string; broker: { name: string; contact: string }; hiddenNames: string[] },
+  look: Lookups,
+  client?: Client,
+) {
   const out: { findings: Finding[]; message: Message | null } = { findings: [], message: null }
   const seen: string[] = []
   let searched = false
-  const keep = <T,>(x: T) => { seen.push(JSON.stringify(x)); return x }
-  const { locations = [], ...schedule } = d.schedule ?? {} as any
+  const keep = <T>(x: T) => {
+    seen.push(JSON.stringify(x))
+    return x
+  }
+  const { locations = [], ...schedule } = d.schedule ?? ({} as any)
   const big = [...locations].sort((a: any, b: any) => b.total - a.total)
-  const brief = { received: ctx.received, broker: ctx.broker, facts: d.facts.map(({ field, value }) => ({ field, value })), claims_history: d.losses ?? 'not supplied', schedule: { ...schedule, number_of_locations: locations.length, states: [...new Set(locations.map((l: any) => l.state))], largest_locations: big.slice(0, 12) }, rule_results: d.rules, very_small_print: docs.flatMap(x => x.read.tiny.map(text => ({ file: x.name, text }))) }
-  const mustAsk = d.rules!.hits.some(h => h.outcome === 'clarify')
+  const brief = {
+    received: ctx.received,
+    broker: ctx.broker,
+    facts: d.facts.map(({ field, value }) => ({ field, value })),
+    claims_history: d.losses ?? 'not supplied',
+    schedule: {
+      ...schedule,
+      number_of_locations: locations.length,
+      states: [...new Set(locations.map((l: any) => l.state))],
+      largest_locations: big.slice(0, 12),
+    },
+    rule_results: d.rules,
+    very_small_print: docs.flatMap((x) => x.read.tiny.map((text) => ({ file: x.name, text }))),
+  }
+  const mustAsk = d.rules!.hits.some((h) => h.outcome === 'clarify')
 
   const trace = await runAgent({
-    system: PROMPT, client, finish: 'submit_findings',
-    content: [{ type: 'text', text: `<submission>\n${JSON.stringify(brief, null, 1)}\n</submission>\n<covering_note>\n${docs.find(x => x.read.kind === 'text')?.read.text ?? ''}\n</covering_note>\nInvestigate this submission.` }],
+    system: PROMPT,
+    client,
+    finish: 'submit_findings',
+    content: [
+      {
+        type: 'text',
+        text: `<submission>\n${JSON.stringify(brief, null, 1)}\n</submission>\n<covering_note>\n${docs.find((x) => x.read.kind === 'text')?.read.text ?? ''}\n</covering_note>\nInvestigate this submission.`,
+      },
+    ],
     tools: {
-      search_policy_system: { description: 'Look for this business in past policy system records and in other current submissions. Search by FEIN, by name, or both.', input: z.object({ fein: z.string().nullable(), name: z.string().nullable() }), run: async x => { searched = true; return keep(await look.policy(x)) } },
-      hazard_data: { description: 'Flood zone, hail rating and fire protection class for up to 10 ZIP codes.', input: z.object({ zips: z.array(z.string()).min(1).max(10) }), run: ({ zips }) => keep(Object.fromEntries(zips.map((z: string) => [z, look.hazard(z) ?? 'no data']))) },
+      search_policy_system: {
+        description:
+          'Look for this business in past policy system records and in other current submissions. Search by FEIN, by name, or both.',
+        input: z.object({ fein: z.string().nullable(), name: z.string().nullable() }),
+        run: async (x) => {
+          searched = true
+          return keep(await look.policy(x))
+        },
+      },
+      hazard_data: {
+        description: 'Flood zone, hail rating and fire protection class for up to 10 ZIP codes.',
+        input: z.object({ zips: z.array(z.string()).min(1).max(10) }),
+        run: ({ zips }) =>
+          keep(Object.fromEntries(zips.map((z: string) => [z, look.hazard(z) ?? 'no data']))),
+      },
       query_schedule: {
-        description: 'List schedule rows that match every filter given. Returns up to 25 rows, largest first.',
-        input: z.object({ state: z.string().nullable(), built_before: z.number().nullable(), sprinklered: z.enum(['yes', 'no']).nullable(), min_total: z.number().nullable() }),
-        run: f => { const hit = big.filter((l: any) => (!f.state || l.state === f.state) && (!f.built_before || (l.year_built && l.year_built < f.built_before)) && (!f.sprinklered || (l.sprinklered ?? '').toLowerCase().startsWith(f.sprinklered[0])) && (!f.min_total || l.total >= f.min_total)); return { matches: hit.length, rows: hit.slice(0, 25) } },
+        description:
+          'List schedule rows that match every filter given. Returns up to 25 rows, largest first.',
+        input: z.object({
+          state: z.string().nullable(),
+          built_before: z.number().nullable(),
+          sprinklered: z.enum(['yes', 'no']).nullable(),
+          min_total: z.number().nullable(),
+        }),
+        run: (f) => {
+          const hit = big.filter(
+            (l: any) =>
+              (!f.state || l.state === f.state) &&
+              (!f.built_before || (l.year_built && l.year_built < f.built_before)) &&
+              (!f.sprinklered || (l.sprinklered ?? '').toLowerCase().startsWith(f.sprinklered[0])) &&
+              (!f.min_total || l.total >= f.min_total),
+          )
+          return { matches: hit.length, rows: hit.slice(0, 25) }
+        },
       },
       search_documents: {
-        description: 'Find a word or phrase in the documents. Returns the text around each match. Scanned files cannot be searched.',
+        description:
+          'Find a word or phrase in the documents. Returns the text around each match. Scanned files cannot be searched.',
         input: z.object({ text: z.string().min(2) }),
-        run: ({ text }) => docs.flatMap(x => { const t = x.read.text, i = t.toLowerCase().indexOf(text.toLowerCase()); return i < 0 ? [] : [{ file: x.name, around: t.slice(Math.max(0, i - 150), i + 250) }] }),
+        run: ({ text }) =>
+          docs.flatMap((x) => {
+            const t = x.read.text,
+              i = t.toLowerCase().indexOf(text.toLowerCase())
+            return i < 0 ? [] : [{ file: x.name, around: t.slice(Math.max(0, i - 150), i + 250) }]
+          }),
       },
       submit_findings: {
         description: 'Submit your findings and the message to the broker. Call this last.',
-        input: z.object({ findings: z.array(z.object({ title: z.string().max(90), detail: z.string().max(500), severity: z.enum(['blocker', 'important', 'note']), needs_broker: z.boolean(), sources: z.array(z.object({ file: z.string(), quote: z.string().max(300) })).min(1) })).max(10), broker_message: z.object({ subject: z.string(), body: z.string() }).nullable() }),
+        input: z.object({
+          findings: z
+            .array(
+              z.object({
+                title: z.string().max(90),
+                detail: z.string().max(500),
+                severity: z.enum(['blocker', 'important', 'note']),
+                needs_broker: z.boolean(),
+                sources: z.array(z.object({ file: z.string(), quote: z.string().max(300) })).min(1),
+              }),
+            )
+            .max(10),
+          broker_message: z.object({ subject: z.string(), body: z.string() }).nullable(),
+        }),
         run: ({ findings, broker_message }) => {
-          const problems: string[] = [], flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+          const problems: string[] = [],
+            flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
           if (!searched) problems.push('Search the policy system before you finish.')
-          const kept = findings.map((f: any, i: number) => ({ ...f, id: `N${i + 1}`, found_by: 'agent', sources: f.sources.map((s: any) => {
-            const lookup = /policy system|hazard data/i.test(s.file)
-            const check = lookup ? (seen.some(x => flat(x).includes(flat(s.quote))) ? 'matched' : 'not_found') : checkQuote(docs, s.file, s.quote)
-            if (check === 'not_found') problems.push(`"${f.title}": the quote is not in ${s.file}. Copy it exactly.`)
-            return { ...s, check }
-          }) }))
-          if ((mustAsk || findings.some((f: any) => f.needs_broker)) && !broker_message) problems.push('A message to the broker is needed.')
-          const leak = ctx.hiddenNames.find(n => broker_message && `${broker_message.subject} ${broker_message.body}`.toLowerCase().includes(n.toLowerCase()))
-          if (leak) problems.push(`The message mentions "${leak}". Remove anything about other brokers or submissions.`)
+          const kept = findings.map((f: any, i: number) => ({
+            ...f,
+            id: `N${i + 1}`,
+            found_by: 'agent',
+            sources: f.sources.map((s: any) => {
+              const lookup = /policy system|hazard data/i.test(s.file)
+              const check = lookup
+                ? seen.some((x) => flat(x).includes(flat(s.quote)))
+                  ? 'matched'
+                  : 'not_found'
+                : checkQuote(docs, s.file, s.quote)
+              if (check === 'not_found')
+                problems.push(`"${f.title}": the quote is not in ${s.file}. Copy it exactly.`)
+              return { ...s, check }
+            }),
+          }))
+          if ((mustAsk || findings.some((f: any) => f.needs_broker)) && !broker_message)
+            problems.push('A message to the broker is needed.')
+          const leak = ctx.hiddenNames.find(
+            (n) =>
+              broker_message &&
+              `${broker_message.subject} ${broker_message.body}`.toLowerCase().includes(n.toLowerCase()),
+          )
+          if (leak)
+            problems.push(
+              `The message mentions "${leak}". Remove anything about other brokers or submissions.`,
+            )
           if (problems.length) throw new Fix(problems.join('\n'))
-          out.findings = kept; out.message = broker_message
+          out.findings = kept
+          out.message = broker_message
           return 'submitted'
         },
       },

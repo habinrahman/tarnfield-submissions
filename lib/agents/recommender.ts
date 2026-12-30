@@ -22,23 +22,57 @@ How to write it
 
 export async function recommend(d: Data, client?: Client) {
   let out: Recommendation | undefined
-  const { locations = [], ...schedule } = d.schedule ?? {} as any
-  const ids = new Set(['losses', 'schedule', ...d.facts.map(f => f.id), ...d.rules!.hits.map(h => h.id), ...d.findings.map(f => f.id)])
-  const allowed = allowedSteps(d.rules!, d.findings.some(f => f.severity === 'blocker'))
+  const { locations = [], ...schedule } = d.schedule ?? ({} as any)
+  const ids = new Set([
+    'losses',
+    'schedule',
+    ...d.facts.map((f) => f.id),
+    ...d.rules!.hits.map((h) => h.id),
+    ...d.findings.map((f) => f.id),
+  ])
+  const allowed = allowedSteps(
+    d.rules!,
+    d.findings.some((f) => f.severity === 'blocker'),
+  )
   const point = z.array(z.object({ text: z.string().max(300), refs: z.array(z.string()).min(1) }))
-  const file = { facts: d.facts.map(({ id, field, value }) => ({ id, field, value })), losses: d.losses ?? null, schedule: { ...schedule, number_of_locations: locations.length }, rule_results: d.rules!.hits, authority_needed_to_quote: LEVEL[d.rules!.authority], findings: d.findings.map(({ sources, ...f }) => ({ ...f, quotes: sources.map(s => s.quote) })) }
+  const file = {
+    facts: d.facts.map(({ id, field, value }) => ({ id, field, value })),
+    losses: d.losses ?? null,
+    schedule: { ...schedule, number_of_locations: locations.length },
+    rule_results: d.rules!.hits,
+    authority_needed_to_quote: LEVEL[d.rules!.authority],
+    findings: d.findings.map(({ sources, ...f }) => ({ ...f, quotes: sources.map((s) => s.quote) })),
+  }
   const trace = await runAgent({
-    system: PROMPT, client, finish: 'submit_recommendation', maxTurns: 6,
-    content: [{ type: 'text', text: `<submission>\n${JSON.stringify(file, null, 1)}\n</submission>\nRecommend a next step.` }],
+    system: PROMPT,
+    client,
+    finish: 'submit_recommendation',
+    maxTurns: 6,
+    content: [
+      {
+        type: 'text',
+        text: `<submission>\n${JSON.stringify(file, null, 1)}\n</submission>\nRecommend a next step.`,
+      },
+    ],
     tools: {
       submit_recommendation: {
         description: 'Submit the recommendation for the underwriter.',
-        input: z.object({ step: z.enum(['quote', 'decline', 'refer', 'clarify']), summary: z.string().max(400), for: point.min(1).max(5), against: point.min(1).max(4), unknowns: z.array(z.string().max(200)).max(5) }),
-        run: r => {
+        input: z.object({
+          step: z.enum(['quote', 'decline', 'refer', 'clarify']),
+          summary: z.string().max(400),
+          for: point.min(1).max(5),
+          against: point.min(1).max(4),
+          unknowns: z.array(z.string().max(200)).max(5),
+        }),
+        run: (r) => {
           const bad = [...r.for, ...r.against].flatMap((p: any) => p.refs).filter((x: string) => !ids.has(x))
           if (bad.length) throw new Fix(`These ids do not exist: ${bad.join(', ')}.`)
-          if (!allowed.includes(r.step)) throw new Fix(`The rule results and open questions do not allow "${r.step}". Choose from: ${allowed.join(', ')}.`)
-          out = r; return 'submitted'
+          if (!allowed.includes(r.step))
+            throw new Fix(
+              `The rule results and open questions do not allow "${r.step}". Choose from: ${allowed.join(', ')}.`,
+            )
+          out = r
+          return 'submitted'
         },
       },
     },

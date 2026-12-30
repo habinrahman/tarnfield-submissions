@@ -24,7 +24,9 @@ async function connect(): Promise<Run> {
   if (process.env.DATABASE_URL) {
     const { default: pg } = await import('pg')
     const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 4 })
-    const { rows: [{ ready }] } = await pool.query(`select to_regclass('public.events') is not null as ready`)
+    const {
+      rows: [{ ready }],
+    } = await pool.query(`select to_regclass('public.events') is not null as ready`)
     if (!ready) await pool.query(SCHEMA)
     return async (sql, params = []) => (await pool.query(sql, params)).rows
   }
@@ -34,27 +36,53 @@ async function connect(): Promise<Run> {
   return async (sql, params = []) => (await lite.query(sql, params as any[])).rows
 }
 export const q: Run = async (sql, params) => {
-  g.__db ??= connect().catch(e => { g.__db = undefined; throw e })
+  g.__db ??= connect().catch((e) => {
+    g.__db = undefined
+    throw e
+  })
   return (await g.__db)(sql, params)
 }
 
 export const sha = (x: string | Uint8Array) => createHash('sha256').update(x).digest('hex')
-const eventHash = (e: Omit<Event, 'hash' | 'payload'> & { payload: string }, id: string) => sha([id, e.n, e.at, e.actor, e.kind, e.payload, e.prev_hash].join('\n'))
+const eventHash = (e: Omit<Event, 'hash' | 'payload'> & { payload: string }, id: string) =>
+  sha([id, e.n, e.at, e.actor, e.kind, e.payload, e.prev_hash].join('\n'))
 
 /** Adds one entry to a submission's record. Each entry holds the hash of the one before it. */
 export async function log(id: string, actor: string, kind: string, payload: unknown) {
   for (let attempt = 0; ; attempt++) {
     const [last] = await q('select n, hash from events where submission_id=$1 order by n desc limit 1', [id])
-    const e = { n: (last?.n ?? 0) + 1, at: new Date().toISOString(), actor, kind, payload: JSON.stringify(payload), prev_hash: last?.hash ?? '' }
+    const e = {
+      n: (last?.n ?? 0) + 1,
+      at: new Date().toISOString(),
+      actor,
+      kind,
+      payload: JSON.stringify(payload),
+      prev_hash: last?.hash ?? '',
+    }
     try {
-      await q('insert into events values ($1,$2,$3,$4,$5,$6,$7,$8)', [id, e.n, e.at, e.actor, e.kind, e.payload, e.prev_hash, eventHash(e, id)])
+      await q('insert into events values ($1,$2,$3,$4,$5,$6,$7,$8)', [
+        id,
+        e.n,
+        e.at,
+        e.actor,
+        e.kind,
+        e.payload,
+        e.prev_hash,
+        eventHash(e, id),
+      ])
       return
-    } catch (err: any) { if (err.code !== '23505' || attempt > 4) throw err } // someone else wrote entry n first
+    } catch (err: any) {
+      if (err.code !== '23505' || attempt > 4) throw err
+    } // someone else wrote entry n first
   }
 }
 export async function history(id: string): Promise<{ events: Event[]; intact: boolean }> {
   const rows = await q('select * from events where submission_id=$1 order by n', [id])
-  let prev = '', intact = true
-  rows.forEach((e, i) => { if (e.n !== i + 1 || e.prev_hash !== prev || e.hash !== eventHash(e, id)) intact = false; prev = e.hash })
-  return { events: rows.map(e => ({ ...e, payload: JSON.parse(e.payload) })), intact }
+  let prev = '',
+    intact = true
+  rows.forEach((e, i) => {
+    if (e.n !== i + 1 || e.prev_hash !== prev || e.hash !== eventHash(e, id)) intact = false
+    prev = e.hash
+  })
+  return { events: rows.map((e) => ({ ...e, payload: JSON.parse(e.payload) })), intact }
 }

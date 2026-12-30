@@ -10,25 +10,60 @@ import { me } from '@/lib/session'
 export type Result = { error?: string; ok?: string } | null
 const text = (f: FormData, k: string) => String(f.get(k) ?? '')
 async function attempt(work: () => Promise<string>): Promise<Result> {
-  try { const ok = await work(); revalidatePath('/', 'layout'); return { ok } }
-  catch (e) { if (e instanceof Problem) return { error: e.message }; console.error(e); return { error: 'Something went wrong on our side. Nothing was saved. Try again.' } }
+  try {
+    const ok = await work()
+    revalidatePath('/', 'layout')
+    return { ok }
+  } catch (e) {
+    if (e instanceof Problem) return { error: e.message }
+    console.error(e)
+    return { error: 'Something went wrong on our side. Nothing was saved. Try again.' }
+  }
 }
-export async function actAs(f: FormData) { (await cookies()).set('acting_as', text(f, 'id'), { httpOnly: true, sameSite: 'lax', path: '/' }); revalidatePath('/', 'layout') }
-export async function decideAction(_: Result, f: FormData) { return attempt(async () => { await decide(text(f, 'id'), await me(), text(f, 'choice'), text(f, 'reason')); return 'Decision recorded.' }) }
-export async function messageAction(_: Result, f: FormData) { return attempt(async () => { await approveMessage(text(f, 'id'), await me(), { subject: text(f, 'subject'), body: text(f, 'body') }); return 'Message approved and recorded.' }) }
-export async function correctAction(_: Result, f: FormData) { return attempt(async () => { await correctFact(text(f, 'id'), await me(), text(f, 'fact'), text(f, 'value'), text(f, 'reason')); return 'Detail corrected.' }) }
+export async function actAs(f: FormData) {
+  ;(await cookies()).set('acting_as', text(f, 'id'), { httpOnly: true, sameSite: 'lax', path: '/' })
+  revalidatePath('/', 'layout')
+}
+export async function decideAction(_: Result, f: FormData) {
+  return attempt(async () => {
+    await decide(text(f, 'id'), await me(), text(f, 'choice'), text(f, 'reason'))
+    return 'Decision recorded.'
+  })
+}
+export async function messageAction(_: Result, f: FormData) {
+  return attempt(async () => {
+    await approveMessage(text(f, 'id'), await me(), { subject: text(f, 'subject'), body: text(f, 'body') })
+    return 'Message approved and recorded.'
+  })
+}
+export async function correctAction(_: Result, f: FormData) {
+  return attempt(async () => {
+    await correctFact(text(f, 'id'), await me(), text(f, 'fact'), text(f, 'value'), text(f, 'reason'))
+    return 'Detail corrected.'
+  })
+}
 export async function documentAction(_: Result, f: FormData) {
   return attempt(async () => {
-    const file = f.get('file') as File | null; if (!file?.size) throw new Problem('Choose a file first.')
-    await addDocument(text(f, 'id'), await me(), file.name.replace(/[^\w. -]/g, '_'), new Uint8Array(await file.arrayBuffer())); return 'Document added.'
+    const file = f.get('file') as File | null
+    if (!file?.size) throw new Problem('Choose a file first.')
+    await addDocument(
+      text(f, 'id'),
+      await me(),
+      file.name.replace(/[^\w. -]/g, '_'),
+      new Uint8Array(await file.arrayBuffer()),
+    )
+    return 'Document added.'
   })
 }
 export async function receiveAction(_: Result, f: FormData): Promise<Result> {
   let id = ''
   const r = await attempt(async () => {
-    const file = f.get('file') as File | null; if (!file?.size) throw new Problem('Choose a saved email first.')
-    if ((await q('select count(*)::int as n from submissions'))[0].n >= 200) throw new Problem('This demo is full.')
-    id = await receiveEmail(new Uint8Array(await file.arrayBuffer())); return 'Received.'
+    const file = f.get('file') as File | null
+    if (!file?.size) throw new Problem('Choose a saved email first.')
+    if ((await q('select count(*)::int as n from submissions'))[0].n >= 200)
+      throw new Problem('This demo is full.')
+    id = await receiveEmail(new Uint8Array(await file.arrayBuffer()))
+    return 'Received.'
   })
   if (id) redirect(`/s/${id}`)
   return r

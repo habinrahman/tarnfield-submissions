@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { sha } from '../db'
+import { Problem } from '../types'
 
 export type Tool = { description: string; input: z.ZodType; run: (input: any) => Promise<unknown> | unknown }
 export type Client = {
@@ -64,7 +65,7 @@ export async function runAgent(a: {
       (res.usage.cache_creation_input_tokens ?? 0)
     trace.output_tokens += res.usage.output_tokens
     if (res.stop_reason === 'refusal')
-      throw new Error('The model declined to process this submission. A person needs to prepare it.')
+      throw new Problem('The model declined to process this submission. A person needs to prepare it.')
     messages.push({ role: 'assistant', content: res.content })
     const results: Anthropic.ToolResultBlockParam[] = []
     let finished = false
@@ -98,7 +99,7 @@ export async function runAgent(a: {
         : [{ type: 'text', text: `Continue, and call ${a.finish} when your answer is complete.` }],
     })
   }
-  throw new Error(
+  throw new Problem(
     `The agent did not reach an acceptable answer in ${a.maxTurns ?? 14} turns. A person needs to prepare this submission.`,
   )
 }

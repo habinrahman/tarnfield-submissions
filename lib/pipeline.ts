@@ -8,9 +8,9 @@ import { money } from './labels'
 import { broker, brokers, hazard, searchRecords } from './policy-system'
 import { readFile } from './read-files'
 import { evaluate } from './rules'
-import type { Data, Doc, Finding, Submission } from './types'
+import { Problem, type Data, type Doc, type Finding, type Submission } from './types'
 
-export class Problem extends Error {} // safe to show to the person
+export { Problem }
 
 export const getSubmission = async (id: string): Promise<Submission | undefined> =>
   (await q('select * from submissions where id=$1', [id]))[0]
@@ -164,6 +164,8 @@ export async function refreshRules(s: Submission, because: string) {
   return twins
 }
 
+const COULD_NOT_FINISH =
+  'The agents could not finish this step. Finished steps are saved, so try again in a few minutes.'
 const STALE_MS = 6 * 60_000
 /** Runs the next agent for a submission. Each call does one step, so no request runs for long. */
 export async function runNext(id: string, client?: Client): Promise<{ done: boolean; stage: string }> {
@@ -286,7 +288,9 @@ export async function runNext(id: string, client?: Client): Promise<{ done: bool
     }
     return { done: s.stage === 'done', stage: s.stage }
   } catch (e: any) {
-    const message = e instanceof Problem ? e.message : String(e?.message ?? e).slice(0, 300)
+    // The real cause goes to the server log only. It can hold account details, such as an unpaid balance.
+    if (!(e instanceof Problem)) console.error(`${id}, ${s.stage} step failed:`, e?.stack ?? e)
+    const message = e instanceof Problem ? e.message : COULD_NOT_FINISH
     await q('update submissions set error=$2 where id=$1', [id, message])
     await log(id, 'System', 'agent_failed', { stage: s.stage, message })
     throw new Problem(message)

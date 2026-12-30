@@ -1,3 +1,6 @@
+/** An error whose message is safe to show to the person using the app. */
+export class Problem extends Error {}
+
 export type Step = 'quote' | 'decline' | 'refer' | 'clarify'
 export type Level = 'underwriter' | 'senior_underwriter' | 'cuo'
 export type Source = { file: string; quote: string; check: 'matched' | 'scan' | 'not_found' }

@@ -4,9 +4,9 @@ import { beforeEach, test } from 'node:test'
 process.env.LOCAL_DB = 'memory://'
 process.env.DAILY_AGENT_STEPS = '9999'
 delete process.env.DATABASE_URL
-const { receiveEmail, getSubmission } = await import('../lib/pipeline')
+const { receiveEmail, getSubmission, runNext } = await import('../lib/pipeline')
 const { correctFact } = await import('../lib/people')
-const { q } = await import('../lib/db')
+const { history, q } = await import('../lib/db')
 const { tooBig } = await import('../lib/labels')
 const { staff } = await import('../lib/policy-system')
 const { play } = await import('./fixtures')
@@ -25,6 +25,17 @@ test('a file over the limit is refused with a plain message', () => {
 beforeEach(async () => {
   await q('truncate events, files, policy_records, submissions cascade')
   for (const d of readdirSync(dir).sort()) await receiveEmail(readFileSync(`${dir}${d}/email.eml`))
+})
+
+test('a raw API error never reaches the screen or the record', async (t) => {
+  const inServerLog = t.mock.method(console, 'error', () => {})
+  const broken = {
+    messages: { create: () => Promise.reject(new Error('400 Your credit balance is too low')) },
+  }
+  await assert.rejects(runNext('SUB-001', broken), /could not finish this step/)
+  const seen = JSON.stringify([await get('SUB-001'), await history('SUB-001')])
+  assert.doesNotMatch(seen, /credit balance/)
+  assert.match(String(inServerLog.mock.calls[0].arguments[1]), /credit balance/)
 })
 
 test('a corrected date must be a real date', async () => {

@@ -152,6 +152,7 @@ function Entry({ kind, p }: { kind: string; p: any }) {
             ? `This differs from the agent's recommendation (${STEP[p.recommended].toLowerCase()}).`
             : "This matches the agent's recommendation."}{' '}
           Quoting needed: {LEVEL[p.authority_needed_to_quote]}.
+          {p.broker_of_record_letter && ' They confirmed they have the signed broker of record letter.'}
         </p>
         <details>
           <summary>Everything on file at the moment of the decision</summary>

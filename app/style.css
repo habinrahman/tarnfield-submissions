@@ -90,7 +90,7 @@ button {
   font: inherit;
   color: inherit;
 }
-input:not([type='radio']):not([type='file']),
+input:not([type='radio']):not([type='checkbox']):not([type='file']),
 select,
 textarea {
   border: 1px solid #8a9a9d;
@@ -269,6 +269,12 @@ section {
 }
 .choice input {
   margin-right: 8px;
+}
+.tick {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 10px 0;
 }
 .choice.off {
   opacity: 0.45;

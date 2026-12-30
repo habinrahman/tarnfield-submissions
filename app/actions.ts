@@ -27,7 +27,7 @@ export async function actAs(f: FormData) {
 }
 export async function decideAction(_: Result, f: FormData) {
   return attempt(async () => {
-    await decide(text(f, 'id'), await me(), text(f, 'choice'), text(f, 'reason'))
+    await decide(text(f, 'id'), await me(), text(f, 'choice'), text(f, 'reason'), f.get('letter') === 'on')
     return 'Decision recorded.'
   })
 }

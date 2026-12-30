@@ -1,7 +1,7 @@
 import { log, q } from './db'
 import { FIELD, isDate, LEVEL, LEVELS } from './labels'
-import { addFile, getSubmission, Problem, refreshRules } from './pipeline'
-import { createRecord } from './policy-system'
+import { addFile, duplicatesOf, getSubmission, Problem, refreshRules } from './pipeline'
+import { broker, createRecord } from './policy-system'
 import type { Level, Message, Staff, Submission } from './types'
 
 /** Everything a person can do. Agents have no route to any of these functions. */
@@ -25,7 +25,7 @@ const save = (s: Submission) =>
     JSON.stringify(s.data),
   ])
 
-export async function decide(id: string, u: Staff, choice: string, reason: string) {
+export async function decide(id: string, u: Staff, choice: string, reason: string, hasLetter = false) {
   if (rank(u.role) < 0) throw new Problem('Only an underwriter can decide.')
   if (!['quote', 'decline', 'refer'].includes(choice)) throw new Problem('Choose quote, decline or refer.')
   if (reason.trim().length < 15) throw new Problem('Give your reason in a sentence. It goes on the record.')
@@ -39,6 +39,16 @@ export async function decide(id: string, u: Staff, choice: string, reason: strin
   if (s.status === 'referred' && rank(u.role) < rank(s.assigned))
     throw new Problem(`This was referred to a ${LEVEL[s.assigned]}.`)
   if (choice === 'refer' && u.role === 'cuo') throw new Problem('There is no higher authority to refer to.')
+  const twins = choice === 'quote' ? await duplicatesOf(s) : [],
+    quoted = twins.find((t) => t.status === 'quoted')
+  if (quoted)
+    throw new Problem(
+      `The same business from ${broker(quoted.broker_id)?.name} (${quoted.id}) has already been quoted. Only one broker can have terms.`,
+    )
+  if (twins.length && !hasLetter)
+    throw new Problem(
+      'Two brokers sent this business. Confirm you have the signed broker of record letter before you quote.',
+    )
   const to = choice === 'refer' ? LEVELS[Math.max(needed, rank(u.role) + 1)] : null
   const before = s.status
   // A recommended referral is met once someone with enough authority is the one deciding.
@@ -57,6 +67,7 @@ export async function decide(id: string, u: Staff, choice: string, reason: strin
     recommended: r.step,
     differs_from_recommendation: differs,
     decided_while: before,
+    ...(twins.length ? { broker_of_record_letter: 'Confirmed by the person deciding' } : {}),
     authority_needed_to_quote: rules.authority,
     information_used: {
       facts: s.data.facts,

@@ -206,6 +206,7 @@ export function Workspace({
               canAct={s.status !== 'referred' || mineLevel >= LEVELS.indexOf(s.assigned)}
               referredTo={LEVEL[s.assigned]}
               step={r!.step}
+              letterFrom={d.rules!.hits.some((h) => h.id === 'D1') ? broker.name : null}
             />
           )}
           {d.message && (
@@ -398,6 +399,7 @@ function Decide({
   canAct,
   referredTo,
   step,
+  letterFrom,
 }: {
   id: string
   canQuote: boolean
@@ -406,6 +408,7 @@ function Decide({
   canAct: boolean
   referredTo: string
   step: string
+  letterFrom: string | null // the broker who must hold the letter, when two brokers sent the business
 }) {
   const [r, go, busy] = useActionState(decideAction, null),
     [c, setC] = useState('')
@@ -451,6 +454,12 @@ function Decide({
             : `The agent recommends: ${STEP[step].toLowerCase()}.`}{' '}
           Say in your reason why you see it differently.
         </p>
+      )}
+      {c === 'quote' && letterFrom && (
+        <label className="tick">
+          <input type="checkbox" name="letter" required />
+          <span>I have the signed broker of record letter naming {letterFrom}</span>
+        </label>
       )}
       <label htmlFor="why">Your reason, for the record</label>
       <textarea id="why" name="reason" rows={3} required minLength={15} />

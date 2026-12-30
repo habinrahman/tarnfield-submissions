@@ -88,7 +88,8 @@ export async function receiveEmail(raw: Uint8Array): Promise<string> {
 }
 
 const factOf = (d: Data, f: string) => d.facts.find((x) => x.field === f)?.value as string | null | undefined
-async function duplicatesOf(s: Submission) {
+/** The same business sent by a different broker within 90 days. */
+export async function duplicatesOf(s: Submission) {
   const fein = factOf(s.data, 'fein')
   if (!fein) return []
   return (await listSubmissions()).filter(

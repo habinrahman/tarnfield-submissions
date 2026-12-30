@@ -97,6 +97,12 @@ test('waiting for the broker survives a correction, but a new document brings th
   assert.equal((await get('SUB-002')).status, 'ready')
 })
 
+/** The two hotel files, both prepared, each knowing about the other. */
+async function playHotels() {
+  await runNext('SUB-005', scripted(await intakeScript('SUB-005')))
+  await play('SUB-006')
+  await play('SUB-005', 'investigate')
+}
 /** Reads the documents again, as if a new file gave this number of employees. */
 async function readAgain(id: string, file: string, employees: number) {
   await addDocument(id, as('UA-1'), file, text(`Employees ${employees}`))
@@ -136,4 +142,20 @@ test('a third value from a new document becomes a finding, and the correction st
   assert.equal((await disagreements('SUB-002')).length, 1)
   await correctFact('SUB-002', as('UA-1'), (await fact('SUB-002', 'employees')).id, '75', 'New document')
   assert.equal((await disagreements('SUB-002')).length, 0)
+})
+
+test('when two brokers send the same business, a quote needs the letter, and only one can be quoted', async () => {
+  await playHotels()
+  const senior = as('UW-2')
+  await assert.rejects(decide('SUB-005', senior, 'quote', why), /signed broker of record letter/)
+  await decide('SUB-005', senior, 'quote', why, true)
+  const { events } = await history('SUB-005')
+  assert.match(events.at(-1)!.payload.broker_of_record_letter, /Confirmed/)
+  await assert.rejects(decide('SUB-006', senior, 'quote', why, true), /already been quoted/)
+  await decide('SUB-006', senior, 'decline', why) // declining the other file is still possible
+})
+test('a file from only one broker needs no letter', async () => {
+  await play('SUB-001')
+  await decide('SUB-001', as('UW-1'), 'quote', why)
+  assert.equal((await get('SUB-001')).status, 'quoted')
 })

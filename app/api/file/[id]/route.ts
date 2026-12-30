@@ -5,7 +5,9 @@ const TYPE: Record<string, string> = {
   txt: 'text/plain; charset=utf-8',
 }
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
-  const [f] = await q('select name, bytes from files where id=$1', [Number((await params).id) || 0])
+  const { id } = await params
+  if (!/^\d{1,9}$/.test(id)) return new Response('Not found', { status: 404 })
+  const [f] = await q('select name, bytes from files where id=$1', [Number(id)])
   if (!f) return new Response('Not found', { status: 404 })
   return new Response(new Uint8Array(f.bytes), {
     headers: {

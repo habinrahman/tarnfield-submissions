@@ -35,7 +35,7 @@ export default async function Queue() {
   if (uw)
     groups.push([
       'Ready for your decision',
-      `Within a ${LEVEL[user.role]}'s authority, or safe for you to decline.`,
+      `Within your authority as ${LEVEL[user.role]}, or safe for you to decline.`,
       take((s) => mine(s) && s.status !== 'waiting_broker' && rec(s) !== 'clarify'),
     ])
   groups.push([

@@ -169,6 +169,7 @@ const COULD_NOT_FINISH =
 const STALE_MS = 6 * 60_000
 /** Runs the next agent for a submission. Each call does one step, so no request runs for long. */
 export async function runNext(id: string, client?: Client): Promise<{ done: boolean; stage: string }> {
+  if (!(await getSubmission(id))) throw new Problem('That submission does not exist.')
   const cap = Number(process.env.DAILY_AGENT_STEPS ?? 90)
   const [{ used }] = await q(
     `select count(*)::int as used from events where kind like 'agent_%' and at > $1`,

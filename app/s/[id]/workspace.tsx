@@ -116,7 +116,7 @@ export function Workspace({
         </div>
         <div className="right">
           <span className="status">
-            {STATUS[s.status]}
+            {s.status === 'ready' && !fresh ? 'Out of date' : STATUS[s.status]}
             {s.status === 'referred' ? ` to ${LEVEL[s.assigned]}` : ''}
           </span>
           <Link href={`/s/${s.id}/record`}>Open the full record</Link>
@@ -441,7 +441,7 @@ function Decide({
         })}
       </fieldset>
       {!canQuote && <p className="hint">Quoting needs a {needed}. You can decline or refer.</p>}
-      {step === 'refer' && canQuote && (
+      {step === 'refer' && canQuote && needed !== LEVEL.underwriter && (
         <p className="hint">This came to you because quoting it needs a {needed}.</p>
       )}
       {c && c !== step && !(step === 'refer' && canQuote) && (

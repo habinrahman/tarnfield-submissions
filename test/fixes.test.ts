@@ -38,6 +38,10 @@ test('a raw API error never reaches the screen or the record', async (t) => {
   assert.match(String(inServerLog.mock.calls[0].arguments[1]), /credit balance/)
 })
 
+test('running the agents on a submission that does not exist says so', async () => {
+  await assert.rejects(runNext('SUB-999'), /does not exist/)
+})
+
 test('a corrected date must be a real date', async () => {
   await play('SUB-001')
   const { id } = await fact('SUB-001', 'effective_date')

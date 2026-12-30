@@ -1,4 +1,4 @@
-import { log } from './db'
+import { history, log } from './db'
 import { FIELD, isDate, LEVEL, LEVELS } from './labels'
 import { save } from './lock'
 import {
@@ -6,6 +6,7 @@ import {
   addFile,
   asHolder,
   duplicatesOf,
+  getDocs,
   getSubmission,
   leakIn,
   Problem,
@@ -52,8 +53,9 @@ export async function decide(id: string, u: Staff, choice: string, reason: strin
       )
     const to = choice === 'refer' ? LEVELS[Math.max(needed, rank(u.role) + 1)] : null
     const before = s.status
-    // A recommended referral is met once someone with enough authority is the one deciding.
-    const differs = choice !== r.step && !(r.step === 'refer' && rank(u.role) >= needed)
+    // A recommended referral is met once it is decided by someone a referral would have reached.
+    const reached = r.step === 'refer' && rank(u.role) >= Math.max(needed, rank('senior_underwriter'))
+    const differs = choice !== r.step && !reached
     s.status = choice === 'quote' ? 'quoted' : choice === 'decline' ? 'declined' : 'referred'
     if (to) s.assigned = to
     if (to) s.data.referred_to = to
@@ -68,12 +70,19 @@ export async function decide(id: string, u: Staff, choice: string, reason: strin
       ...(twins.length ? { broker_of_record_letter: 'Confirmed by the person deciding' } : {}),
       authority_needed_to_quote: rules.authority,
       information_used: {
+        documents: (await getDocs(id)).map((d) => ({ name: d.name, sha256: d.sha256 })),
         facts: s.data.facts,
         losses: s.data.losses,
         total_insured_value: s.data.schedule?.total,
+        schedule: s.data.schedule,
         rules,
+        lookups: s.data.lookups,
         findings: s.data.findings,
         recommendation: r,
+        broker_message: s.data.message ?? null,
+        broker_messages_approved: (await history(id)).events
+          .filter((e) => e.kind === 'broker_message_approved')
+          .map((e) => ({ at: e.at, by: e.actor, subject: e.payload.subject, body: e.payload.body })),
       },
     })
     if (to) return // still open, so there is nothing to file yet

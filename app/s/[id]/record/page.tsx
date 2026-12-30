@@ -159,7 +159,9 @@ function Entry({ kind, p }: { kind: string; p: any }) {
         <p>
           {p.differs_from_recommendation
             ? `This differs from the agent's recommendation (${STEP[p.recommended].toLowerCase()}).`
-            : "This matches the agent's recommendation."}{' '}
+            : p.choice !== p.recommended
+              ? 'The agent recommended a referral, and this person has the authority a referral asks for.'
+              : "This matches the agent's recommendation."}{' '}
           Quoting needed: {LEVEL[p.authority_needed_to_quote]}.
           {p.broker_of_record_letter && ' They confirmed they have the signed broker of record letter.'}
         </p>

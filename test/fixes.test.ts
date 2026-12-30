@@ -454,3 +454,43 @@ test('the final decision files one full policy record, and a referral files none
   })
   assert.ok(record.states && record.current_insurer)
 })
+
+const decision = async (id: string) =>
+  (await history(id)).events.filter((e) => e.kind === 'decision').at(-1)!.payload
+test('the decision entry holds everything that was on file at that moment', async () => {
+  await play('SUB-002')
+  const approved = { subject: 'Three items', body: 'Please send these.' }
+  await approveMessage('SUB-002', as('UA-1'), approved)
+  await addDocument('SUB-002', as('UA-1'), 'note.txt', text('The two missing years'))
+  await play('SUB-002')
+  const before = await get('SUB-002')
+  await decide('SUB-002', as('UW-1'), 'decline', why)
+
+  const used = (await decision('SUB-002')).information_used
+  assert.deepEqual(
+    used.documents,
+    await q(`select name, sha256 from files where submission_id='SUB-002' and not superseded order by id`),
+  )
+  assert.equal(used.documents.length, 5)
+  assert.deepEqual(used.schedule, before.data.schedule) // every row, not only the total
+  assert.deepEqual(used.lookups, before.data.lookups)
+  assert.deepEqual(used.broker_message, before.data.message)
+  assert.equal(used.broker_messages_approved.length, 1)
+  assert.equal(used.broker_messages_approved[0].body, approved.body)
+})
+test('an underwriter who quotes when the agent said refer is shown as differing, but a senior is not', async () => {
+  const saysRefer = async (id: string) => {
+    await play(id, 'intake', 'SUB-001')
+    const { data } = await get(id)
+    data.recommendation!.step = 'refer' // no rule asks for it, the agent is only being careful
+    await q('update submissions set data=$2 where id=$1', [id, JSON.stringify(data)])
+  }
+  await saysRefer('SUB-001')
+  await decide('SUB-001', as('UW-1'), 'quote', why)
+  assert.equal((await decision('SUB-001')).differs_from_recommendation, true)
+
+  const { id } = await copySample('SUB-001', as('UW-2'))
+  await saysRefer(id)
+  await decide(id, as('UW-2'), 'quote', why)
+  assert.equal((await decision(id)).differs_from_recommendation, false)
+})

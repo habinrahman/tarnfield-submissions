@@ -124,7 +124,7 @@ export function RunAgents({
           {starting ? 'Starting' : label}
         </button>
       )}
-      {!running && bad && <p className="note bad">{bad}</p>}
+      {!running && !starting && bad && <p className="note bad">{bad}</p>}
     </div>
   )
 }

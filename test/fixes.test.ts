@@ -174,6 +174,7 @@ test('two people quoting the two files at the same moment cannot both succeed', 
 })
 test('a file from only one broker needs no letter', async () => {
   await play('SUB-001')
+  await assert.rejects(decide('SUB-001', as('UW-1'), 'quote', 'x               x'), /Give your reason/)
   await decide('SUB-001', as('UW-1'), 'quote', why)
   assert.equal((await get('SUB-001')).status, 'quoted')
 })

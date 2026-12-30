@@ -17,6 +17,8 @@ import type { Level, Message, Staff, Submission } from './types'
 
 /** Everything a person can do. Agents have no route to any of these functions. */
 const who = (u: Staff) => `${u.name}, ${LEVEL[u.role]}`
+/** How much someone really wrote. Spaces do not count as a reason. */
+const written = (s: string) => s.replace(/\s+/g, '').length
 const rank = (r: string) => LEVELS.indexOf(r as Level)
 /** One change at a time. Nobody can act while the agents are working, and they cannot start halfway through a change. */
 const change = (id: string, work: (s: Submission, holder: string) => Promise<void>) =>
@@ -30,7 +32,7 @@ const change = (id: string, work: (s: Submission, holder: string) => Promise<voi
 export async function decide(id: string, u: Staff, choice: string, reason: string, hasLetter = false) {
   if (rank(u.role) < 0) throw new Problem('Only an underwriter can decide.')
   if (!['quote', 'decline', 'refer'].includes(choice)) throw new Problem('Choose quote, decline or refer.')
-  if (reason.trim().length < 15) throw new Problem('Give your reason in a sentence. It goes on the record.')
+  if (written(reason) < 12) throw new Problem('Give your reason in a sentence. It goes on the record.')
   await change(id, async (s, holder) => {
     const { recommendation: r, rules } = s.data
     if (s.stage !== 'done' || !r || !rules || s.data.stale)
@@ -158,7 +160,7 @@ export async function approveMessage(id: string, u: Staff, m: Message) {
 }
 export async function correctFact(id: string, u: Staff, factId: string, raw: string, reason: string) {
   if (u.role === 'compliance') throw new Problem('Compliance can read the record but not change it.')
-  if (reason.trim().length < 5) throw new Problem('Say why you are correcting this.')
+  if (written(reason) < 4) throw new Problem('Say why you are correcting this.')
   await change(id, async (s, holder) => {
     const f = s.data.facts.find((x) => x.id === factId)
     if (!f) throw new Problem('That detail does not exist.')

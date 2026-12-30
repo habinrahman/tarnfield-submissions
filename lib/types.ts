@@ -94,6 +94,8 @@ export type Submission = {
   assigned: Level
   data: Data
   running_since: string | null
+  copy_of: string | null // the sample this is a fresh copy of
+  copy_group: string // files only see others in their own group. Empty for everything that arrived by email
   error: string | null
 }
 export type Status = 'new' | 'ready' | 'waiting_broker' | 'referred' | 'quoted' | 'declined'

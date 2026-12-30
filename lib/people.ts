@@ -1,6 +1,6 @@
 import { log, q } from './db'
 import { FIELD, isDate, LEVEL, LEVELS } from './labels'
-import { addFile, duplicatesOf, getSubmission, Problem, refreshRules } from './pipeline'
+import { addCopy, addFile, duplicatesOf, getSubmission, Problem, refreshRules } from './pipeline'
 import { broker, createRecord } from './policy-system'
 import type { Level, Message, Staff, Submission } from './types'
 
@@ -80,16 +80,19 @@ export async function decide(id: string, u: Staff, choice: string, reason: strin
   })
   if (!to) {
     const f = (x: string) => String(s.data.facts.find((y) => y.field === x)?.value ?? '')
-    await createRecord({
-      fein: f('fein'),
-      insured: f('insured'),
-      received: s.received.slice(0, 10),
-      broker: s.broker_id,
-      decision: choice,
-      decided_by: u.id,
-      decided_on: new Date().toISOString().slice(0, 10),
-      reason: reason.trim(),
-    })
+    await createRecord(
+      {
+        fein: f('fein'),
+        insured: f('insured'),
+        received: s.received.slice(0, 10),
+        broker: s.broker_id,
+        decision: choice,
+        decided_by: u.id,
+        decided_on: new Date().toISOString().slice(0, 10),
+        reason: reason.trim(),
+      },
+      s.copy_group,
+    )
   }
 }
 export async function approveMessage(id: string, u: Staff, m: Message) {
@@ -142,3 +145,5 @@ export async function addDocument(id: string, u: Staff, name: string, bytes: Uin
   await save(s)
   await log(id, who(u), 'file_added', file)
 }
+/** Lets the next person try a sample again. The original and its record are left alone. */
+export const copySample = (id: string, u: Staff) => addCopy(id, who(u))

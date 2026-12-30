@@ -93,6 +93,12 @@ function Entry({ kind, p }: { kind: string; p: any }) {
         ))}
       </>
     )
+  if (kind === 'copied')
+    return (
+      <p>
+        {p.subject}. An untouched copy of {p.copy_of}, as it first arrived.
+      </p>
+    )
   if (kind === 'agent_intake')
     return (
       <>

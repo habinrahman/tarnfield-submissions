@@ -83,9 +83,10 @@ export function evaluate(d: Data, ctx: Context): Rules {
     )
   if (ctx.duplicates.length)
     hit('D1', `Same FEIN as ${ctx.duplicates.map((x) => `${x.id} from ${x.broker}`).join(', ')}.`)
-  const declined = ctx.past.find(
-    (p) => p.decision === 'decline' && days(ctx.received, p.decided_on) < rule('D2').within_months * 30.44,
-  )
+  const declined = ctx.past.find((p) => {
+    const before = days(ctx.received, p.decided_on) // negative if we decided after this email arrived
+    return p.decision === 'decline' && before >= 0 && before < rule('D2').within_months * 30.44
+  })
   if (declined) hit('D2', `Declined on ${declined.decided_on}: ${declined.reason}`)
 
   const step: Step =

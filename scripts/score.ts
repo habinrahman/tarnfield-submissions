@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { listSubmissions } from '../lib/pipeline'
 // Compares what the agents produced with the answers in sample-data/expected.json.
 const expected = JSON.parse(readFileSync('sample-data/expected.json', 'utf8')),
-  subs = await listSubmissions()
+  subs = (await listSubmissions()).filter((s) => !s.copy_of).sort((a, b) => a.id.localeCompare(b.id))
 let right = 0,
   all = 0,
   steps = 0,

@@ -48,6 +48,10 @@ export async function addFile(id: string, name: string, bytes: Uint8Array) {
   return { name, sha256: sha(bytes), size: bytes.length }
 }
 
+async function nextId() {
+  const [{ next }] = await q(`select coalesce(max(substring(id from 5)::int),0)+1 as next from submissions`)
+  return `SUB-${String(next).padStart(3, '0')}`
+}
 /** Takes one broker email, as saved from the shared inbox, and opens a submission. */
 export async function receiveEmail(raw: Uint8Array): Promise<string> {
   const mail = await PostalMime.parse(raw, { attachmentEncoding: 'arraybuffer' })
@@ -57,8 +61,7 @@ export async function receiveEmail(raw: Uint8Array): Promise<string> {
   if (dup) return dup.id
   const known = brokers.find((b) => b.email.split('@')[1] === from.split('@')[1])
   if (!known) throw new Problem(`${from} does not belong to an appointed broker in the policy system.`)
-  const [{ next }] = await q(`select coalesce(max(substring(id from 5)::int),0)+1 as next from submissions`)
-  const id = `SUB-${String(next).padStart(3, '0')}`,
+  const id = await nextId(),
     received = new Date(mail.date ?? Date.now()).toISOString()
   await q('insert into submissions (id, message_id, received, broker_id, subject) values ($1,$2,$3,$4,$5)', [
     id,
@@ -87,6 +90,42 @@ export async function receiveEmail(raw: Uint8Array): Promise<string> {
   return id
 }
 
+/**
+ * Adds an untouched copy of a submission, as it first arrived, so more than one person can try a sample.
+ * If two brokers sent the business, both files are copied. The copies see each other and nothing else.
+ */
+export async function addCopy(id: string, by: string): Promise<{ id: string; ids: string[] }> {
+  const asked = await getSubmission(id)
+  if (!asked) throw new Problem('That submission does not exist.')
+  const original = (await getSubmission(asked.copy_of ?? id))!
+  const set = [original, ...(await duplicatesOf(original))].sort((a, b) => a.id.localeCompare(b.id))
+  const group = await nextId(),
+    ids: string[] = []
+  let opened = ''
+  for (const o of set) {
+    const copy = await nextId()
+    const [arrived] = await q(`select payload from events where submission_id=$1 and kind='received'`, [o.id])
+    const { files, ...email } = JSON.parse(arrived.payload)
+    await q(
+      `insert into submissions (id, message_id, received, broker_id, subject, copy_of, copy_group)
+       values ($1,$2,$3,$4,$5,$6,$7)`,
+      [copy, `${o.id} copied as ${copy}`, o.received, o.broker_id, o.subject, o.id, group],
+    )
+    // The first file under each name is the one that came with the email.
+    await q(
+      `insert into files (submission_id, name, sha256, bytes, read)
+       select $1, name, sha256, bytes, read from
+         (select distinct on (name) * from files where submission_id=$2 and name = any($3) order by name, id) f
+       order by id`,
+      [copy, o.id, files.map((f: { name: string }) => f.name)],
+    )
+    await log(copy, by, 'copied', { ...email, copy_of: o.id, files })
+    ids.push(copy)
+    if (o.id === original.id) opened = copy
+  }
+  return { id: opened, ids }
+}
+
 const factOf = (d: Data, f: string) => d.facts.find((x) => x.field === f)?.value as string | null | undefined
 /** The same business sent by a different broker within 90 days. */
 export async function duplicatesOf(s: Submission) {
@@ -95,6 +134,7 @@ export async function duplicatesOf(s: Submission) {
   return (await listSubmissions()).filter(
     (o) =>
       o.id !== s.id &&
+      o.copy_group === s.copy_group &&
       o.broker_id !== s.broker_id &&
       factOf(o.data, 'fein') === fein &&
       Math.abs(Date.parse(o.received) - Date.parse(s.received)) < 90 * 864e5,
@@ -165,7 +205,7 @@ export async function refreshRules(s: Submission, because: string) {
     before = s.data.rules
   s.data.rules = evaluate(s.data, {
     received: s.received,
-    past: await searchRecords({ fein: factOf(s.data, 'fein') }),
+    past: await searchRecords({ fein: factOf(s.data, 'fein') }, s.copy_group),
     duplicates: twins.map((t) => ({
       id: t.id,
       broker: broker(t.broker_id)?.name ?? t.broker_id,
@@ -279,11 +319,12 @@ export async function runNext(id: string, client?: Client): Promise<{ done: bool
         },
         {
           policy: async (x) => ({
-            past_records: await searchRecords(x),
+            past_records: await searchRecords(x, s.copy_group),
             current_submissions: (await listSubmissions())
               .filter(
                 (o) =>
                   o.id !== id &&
+                  o.copy_group === s.copy_group &&
                   ((x.fein && factOf(o.data, 'fein') === x.fein) ||
                     (x.name &&
                       String(factOf(o.data, 'insured') ?? '')

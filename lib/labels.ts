@@ -37,6 +37,7 @@ export const FIELD: Record<string, string> = {
 }
 export const EVENT: Record<string, string> = {
   received: 'Submission received',
+  copied: 'Fresh copy of a sample added',
   file_added: 'Document added',
   agent_intake: 'Intake agent finished',
   agent_investigate: 'Investigator agent finished',

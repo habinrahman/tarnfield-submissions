@@ -5,7 +5,8 @@ process.env.LOCAL_DB = 'memory://'
 process.env.DAILY_AGENT_STEPS = '9999'
 delete process.env.DATABASE_URL
 const { receiveEmail, getSubmission, runNext } = await import('../lib/pipeline')
-const { addDocument, approveMessage, correctFact, decide } = await import('../lib/people')
+const { addDocument, approveMessage, copySample, correctFact, decide } = await import('../lib/people')
+const { evaluate } = await import('../lib/rules')
 const { history, q } = await import('../lib/db')
 const { tooBig } = await import('../lib/labels')
 const { staff } = await import('../lib/policy-system')
@@ -158,4 +159,63 @@ test('a file from only one broker needs no letter', async () => {
   await play('SUB-001')
   await decide('SUB-001', as('UW-1'), 'quote', why)
   assert.equal((await get('SUB-001')).status, 'quoted')
+})
+
+test('declining SUB-001 leaves a fresh copy as a clean quote', async () => {
+  await play('SUB-001')
+  await addDocument('SUB-001', as('UA-1'), 'note.txt', text('Added by a person'))
+  await play('SUB-001')
+  await decide('SUB-001', as('UW-1'), 'decline', why)
+
+  const { id } = await copySample('SUB-001', as('UW-1'))
+  assert.equal(id, 'SUB-010')
+  await play(id, 'intake', 'SUB-001')
+  const { status, data } = await get(id)
+  assert.equal(status, 'ready')
+  assert.deepEqual(data.rules!.hits, [])
+  assert.equal(data.recommendation!.step, 'quote')
+  // The policy search the agent made found neither the decline nor the original file.
+  assert.equal(data.lookups[0].result, '{"past_records":[],"current_submissions":[]}')
+  const names = await q('select name from files where submission_id=$1', [id])
+  assert.equal(names.length, 4) // only what came with the email
+  await decide(id, as('UW-1'), 'quote', why)
+})
+test('the two hotel files are copied as a pair, and the originals do not change', async () => {
+  await playHotels()
+  const originals = async () =>
+    JSON.stringify([
+      await get('SUB-005'),
+      await get('SUB-006'),
+      await history('SUB-005'),
+      await history('SUB-006'),
+    ])
+  const before = await originals()
+
+  const { id, ids } = await copySample('SUB-006', as('UW-2'))
+  assert.deepEqual(ids, ['SUB-010', 'SUB-011'])
+  assert.equal(id, 'SUB-011') // the copy of the file that was asked for
+  await runNext('SUB-010', scripted(await intakeScript('SUB-010')))
+  await play('SUB-011', 'intake', 'SUB-006')
+  await play('SUB-010', 'investigate', 'SUB-005')
+
+  const d1 = (await get('SUB-010')).data.rules!.hits.find((h) => h.id === 'D1')!
+  assert.match(d1.why, /SUB-011 from Dunmore/)
+  assert.doesNotMatch(d1.why, /SUB-00[56]/)
+  await decide('SUB-010', as('UW-2'), 'quote', why, true)
+  assert.equal(await originals(), before)
+  await decide('SUB-006', as('UW-2'), 'quote', why, true) // the quoted copy does not block the original
+})
+test('rule D2 ignores a decline dated after the email was received', () => {
+  const hits = (decided_on: string) =>
+    evaluate(
+      { facts: [], findings: [], lookups: [] },
+      {
+        received: '2026-12-28T13:42:00Z',
+        duplicates: [],
+        past: [{ decision: 'decline', decided_on, reason: '' }],
+      },
+    ).hits.map((h) => h.id)
+  assert.ok(hits('2024-11-12').includes('D2'))
+  assert.ok(!hits('2026-12-29').includes('D2'))
+  assert.ok(!hits('2023-11-12').includes('D2')) // more than 36 months before
 })

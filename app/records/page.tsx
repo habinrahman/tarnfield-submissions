@@ -61,6 +61,7 @@ export default async function Records({ searchParams }: { searchParams: Promise<
                     <Link href={`/s/${s.id}/record`}>{name(s)}</Link>
                     <br />
                     {s.id}, {broker(s.broker_id)?.name}
+                    {s.copy_of && `, copy of ${s.copy_of}`}
                   </td>
                   <td>{day(s.received)}</td>
                   <td>{s.data.recommendation ? STEP[s.data.recommendation.step] : 'Not yet'}</td>

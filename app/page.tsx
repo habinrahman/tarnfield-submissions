@@ -99,7 +99,9 @@ export default async function Queue() {
                         </span>
                         <span className="meta">
                           <span>{val(s, 'effective_date') ? `Starts ${day(start(s))}` : ''}</span>
-                          <span>Received {day(s.received)}</span>
+                          <span>
+                            {s.copy_of ? `Copy of ${s.copy_of}, received` : 'Received'} {day(s.received)}
+                          </span>
                         </span>
                       </Link>
                     </li>

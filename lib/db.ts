@@ -5,11 +5,12 @@ const SCHEMA = `
 create table if not exists submissions (
   id text primary key, message_id text unique not null, received text not null, broker_id text not null, subject text not null,
   status text not null default 'new', stage text not null default 'intake', assigned text not null default 'underwriter',
-  data jsonb not null default '{"facts":[],"findings":[],"lookups":[]}', running_since text, error text);
+  data jsonb not null default '{"facts":[],"findings":[],"lookups":[]}', running_since text, error text,
+  copy_of text, copy_group text not null default '');
 create table if not exists files (
   id serial primary key, submission_id text not null references submissions(id), name text not null, sha256 text not null,
   bytes bytea not null, read jsonb not null, superseded boolean not null default false);
-create table if not exists policy_records (id serial primary key, created_at text not null, record jsonb not null);
+create table if not exists policy_records (id serial primary key, created_at text not null, record jsonb not null, copy_group text not null default '');
 create table if not exists events (
   submission_id text not null references submissions(id), n int not null, at text not null, actor text not null, kind text not null,
   payload text not null, prev_hash text not null, hash text not null, primary key (submission_id, n));

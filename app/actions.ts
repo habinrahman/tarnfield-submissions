@@ -4,7 +4,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { q } from '@/lib/db'
 import { tooBig } from '@/lib/labels'
-import { addDocument, approveMessage, correctFact, decide } from '@/lib/people'
+import { addDocument, approveMessage, copySample, correctFact, decide } from '@/lib/people'
 import { Problem, receiveEmail } from '@/lib/pipeline'
 import { me } from '@/lib/session'
 
@@ -62,12 +62,25 @@ export async function documentAction(_: Result, f: FormData) {
     return 'Document added.'
   })
 }
+async function checkRoom() {
+  if ((await q('select count(*)::int as n from submissions'))[0].n >= 200)
+    throw new Problem('This demo is full.')
+}
+export async function copyAction(_: Result, f: FormData): Promise<Result> {
+  let id = ''
+  const r = await attempt(async () => {
+    await checkRoom()
+    id = (await copySample(text(f, 'id'), await me())).id
+    return 'Copy added.'
+  })
+  if (id) redirect(`/s/${id}`)
+  return r
+}
 export async function receiveAction(_: Result, f: FormData): Promise<Result> {
   let id = ''
   const r = await attempt(async () => {
     const file = chosenFile(f, 'Choose a saved email first.')
-    if ((await q('select count(*)::int as n from submissions'))[0].n >= 200)
-      throw new Problem('This demo is full.')
+    await checkRoom()
     id = await receiveEmail(new Uint8Array(await file.arrayBuffer()))
     return 'Received.'
   })

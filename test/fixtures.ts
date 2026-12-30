@@ -341,8 +341,9 @@ const twin = (title: string, first: string, name: string, mine: string, other: s
 CASES['SUB-006'] = twin('Meridian Lane Hotels LLC', 'Curtis', 'Meridian Lane Hospitality', '$28.7M', '$31.2M')
 CASES['SUB-005'] = twin('Meridian Lane Hospitality', 'Priscilla', 'Meridian Lane Hotels', '$31.2M', '$28.7M')
 
-export async function play(id: string, from: 'intake' | 'investigate' = 'intake') {
-  const c = CASES[id],
+/** Runs the agents on a file with the answers written for a sample. A fresh copy has its own id, so it names the sample. */
+export async function play(id: string, from: 'intake' | 'investigate' = 'intake', sample = id) {
+  const c = CASES[sample],
     fact = (await getDocs(id))
       .find((d) => d.name === 'application.pdf')!
       .read.text.match(/^FEIN\s+(\S+)/m)![1]

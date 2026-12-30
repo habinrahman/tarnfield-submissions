@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
-import { correctAction, decideAction, documentAction, messageAction } from '@/app/actions'
+import { copyAction, correctAction, decideAction, documentAction, messageAction } from '@/app/actions'
 import { checkSize, keepText, Note, RunAgents } from '@/app/forms'
 import { day, FIELD, LEVEL, LEVELS, MAX_MB, money, STATUS, STEP, time } from '@/lib/labels'
 import type { Fact, Source, Staff, Submission } from '@/lib/types'
@@ -112,6 +112,7 @@ export function Workspace({
           <p>
             {s.id}, from {broker.contact} at {broker.name}. Received {time(s.received)}.
             {start ? ` Cover starts ${day(String(start))}.` : ''}
+            {s.copy_of ? ` Fresh copy of ${s.copy_of}.` : ''}
           </p>
         </div>
         <div className="right">
@@ -384,6 +385,7 @@ export function Workspace({
             </section>
           )}
           {!closed && user.role !== 'compliance' && <AddDoc id={s.id} />}
+          <FreshCopy id={s.id} />
         </div>
         <Viewer docs={docs} view={view} setView={setView} />
       </div>
@@ -553,6 +555,23 @@ function Detail({ f, id, can, open }: { f: Fact; id: string; can: boolean; open:
         )}
       </dd>
     </div>
+  )
+}
+function FreshCopy({ id }: { id: string }) {
+  const [r, go, busy] = useActionState(copyAction, null)
+  return (
+    <form action={go} className="panel">
+      <input type="hidden" name="id" value={id} />
+      <h2>Try this submission from the start</h2>
+      <p>
+        Adds an untouched copy to the queue. Decisions made here do not affect it. If two brokers sent this
+        business, both files are copied.
+      </p>
+      <button className="quiet" disabled={busy}>
+        {busy ? 'Adding' : 'Add a fresh copy'}
+      </button>
+      <Note r={r} />
+    </form>
   )
 }
 function AddDoc({ id }: { id: string }) {

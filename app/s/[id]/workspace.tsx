@@ -571,8 +571,8 @@ function FreshCopy({ id }: { id: string }) {
       <input type="hidden" name="id" value={id} />
       <h2>Try this submission from the start</h2>
       <p>
-        Adds an untouched copy to the queue. Decisions made here do not affect it. If two brokers sent this
-        business, both files are copied.
+        Adds an untouched copy and starts the agents on it. Decisions made here do not affect it. If two
+        brokers sent this business, both files are copied.
       </p>
       <button className="quiet" disabled={busy}>
         {busy ? 'Adding' : 'Add a fresh copy'}

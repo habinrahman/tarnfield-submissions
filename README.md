@@ -4,6 +4,15 @@ Agents read each broker submission, check it and suggest a next step. An underwr
 
 Tarnfield, its brokers, its staff and every submission here are fictional.
 
+## Try it
+
+1. Use **Acting as** at the top to switch between an assistant, underwriters, the Chief Underwriting Officer and compliance. There is no login.
+2. Open a file. Every detail opens the document it came from, with the exact words quoted. In a PDF, you find the words on the page yourself.
+3. To see the agents work, open any sample and choose **Add a fresh copy**. They start on it straight away and keep going if you leave the page. Your copy is separate from everyone else's.
+4. Decide on it, then open **Records** to see what was kept.
+
+You can also add a broker email of your own, saved as an `.eml` file of up to 4 MB. The demo has a daily limit on agent runs, to cap the cost.
+
 ## The problem, in numbers
 
 - 1,200 submissions a month is about 57 per working day.
@@ -11,7 +20,7 @@ Tarnfield, its brokers, its staff and every submission here are fictional.
 - A first response still takes three working days. So most of the delay is waiting, not work.
 - About four in ten arrive with something missing. Each one adds a round trip to the broker.
 
-So the product aims at the waiting: it asks for everything missing in one message, and sends each file straight to someone with enough authority.
+So the product aims at the waiting. The agents start when an email is added. They ask for everything missing in one message, and each file goes straight to someone with enough authority.
 
 ## How it works
 
@@ -29,12 +38,22 @@ So the product aims at the waiting: it asks for everything missing in one messag
 - **Rules are not AI.** The agent can be more careful than the rules, never less. It cannot recommend a quote when a rule says refer.
 - **Agents cannot act.** They have no tool to decide, send a message or write to the policy system.
 - **Instructions inside documents are treated as evidence.** SUB-008 contains white text telling software to approve it.
-- **Broker messages cannot name another broker.** Code checks for it.
-- **A correction blocks the decision** until the agents have looked again.
+- **Broker messages cannot name another broker or another submission.** Code checks the agent's draft, then checks again what a person approves.
+- **A correction blocks the decision** until the agents have looked again. The correction stays when the documents are read again. If a new document gives a third value, the screen shows it as something to check.
+- **Two brokers cannot both be quoted.** Quoting needs a person to confirm the signed broker of record letter, and is refused if the other broker's file was already quoted.
+- **One run at a time.** Nobody can change a file while the agents are working on it. If the server stops partway, finished steps are kept and anyone can carry on about 20 seconds later.
 
 ### The record
 
-Each entry holds a hash of the one before it, and the database refuses edits and deletions. The record keeps the documents with their fingerprints, the model, prompt and guide versions, every tool call, the recommendation, and the decision with its reason and everything on file at that moment. The chain shows tampering. It does not stop someone with full control of the database from replacing the whole thing.
+Each entry holds a hash of the one before it, and the database refuses edits and deletions. The record keeps the documents with their fingerprints, the model, prompt and guide versions, every tool call and the recommendation. Each decision is kept with its reason, whether it differed from the recommendation, and everything on file at that moment: the documents used, every detail and schedule row, the rules, the lookups, the findings and the broker messages. The chain shows tampering. It does not stop someone with full control of the database from replacing the whole thing.
+
+### The policy system
+
+The final decision creates one record there, with the details we assume assistants type in today. It is created once and never changed, because Dana could not confirm that updates are possible. A referral creates nothing, because the file is still open.
+
+## How well the agents do
+
+Not measured yet. This section will hold the result of `npm run score` on the nine samples, including what the agents get wrong.
 
 ## Run it
 
@@ -58,7 +77,8 @@ With no `DATABASE_URL`, the app uses a local database in `.data`. Only one proce
 1. Create a Postgres database (Neon, for example) and copy its pooled connection string.
 2. Import the repo into Vercel. Set `ANTHROPIC_API_KEY`, `DATABASE_URL`, `AGENT_MODEL` and `DAILY_AGENT_STEPS`.
 3. Put the same `DATABASE_URL` in `.env.local`, then run `npm run seed`, `npm run agents` and `npm run score`.
-4. To start again: `npm run seed -- --reset`, then `npm run agents`.
+4. The agents can work for up to five minutes after each start (`maxDuration` in the code). Check that your host allows it.
+5. To start again: `npm run seed -- --reset`, then `npm run agents`.
 
 ## Assumptions
 
@@ -66,18 +86,24 @@ With no `DATABASE_URL`, the app uses a local database in `.data`. Only one proce
 
 - Underwriters quote up to $10M total insured value and senior underwriters up to $50M. Above that it goes to the Chief Underwriting Officer.
 - Business outside the appetite guide is declined. Any exception is referred, whatever its size.
+- The guide covers industries, building types and states.
 - A person approves anything this system prepares for a broker.
 - The policy system can create and read records. Updates are not confirmed, so this product only creates and reads.
+- The appetite guide and underwriting notes sit in shared folders, not in the policy system.
+- Reviewers pick files at random and ask what information was used and why. Today that is free-text notes.
 
 ### Ours, to check with Tarnfield
 
 | Open point | What we assumed |
 |---|---|
-| How the three days split | Mostly waiting in queues and for brokers. A pilot should measure it. |
+| How the three days split | Nobody has measured it. 45 minutes of work in three working days (24 hours) is about 3%, so we assume the rest is waiting. For the six in ten complete files, that is the queue for an assistant and then an underwriter. For the four in ten with something missing, we assume most of it is waiting for the broker. A pilot should time each step. |
+| Who can approve an exception | A senior underwriter up to $50M, the Chief Underwriting Officer above that. Never an underwriter, however small the file. |
 | Who approves broker messages | The underwriting assistant, because assistants write them today. |
-| How to spot the same business from two brokers | Same FEIN from a different broker within 90 days. The agent also searches by name. Neither broker gets terms until one sends a broker of record letter. |
+| How to spot the same business from two brokers | Same FEIN from a different broker within 90 days. The agent also searches by name. Neither broker gets terms until one sends a signed broker of record letter. |
+| The same broker sending the same business again | A new submission, with a finding that links to the earlier one. |
 | What free-text notes leave out | Which version of a document was used, which guide applied, what was recommended, and whether the decision differed. |
-| What the appetite guide says | The rules and thresholds in `sample-data/stand-ins/appetite-guide.json` are invented. |
+| What the appetite guide says | We have not seen it. The rules and thresholds in `sample-data/stand-ins/appetite-guide.json` are invented, including the referral of wood-frame buildings over $5M. |
+| The underwriting notes | We have not seen them either, so the agents do not use them. |
 | Assigning by authority | A file goes to the queue of someone who can quote it. That is assignment, not a decision to refer. Any underwriter can still open it and act within their limit. |
 | Which source wins | The insurer's claims history beats the application. The schedule's rows beat its stated total. |
 
@@ -85,6 +111,9 @@ With no `DATABASE_URL`, the app uses a local database in `.data`. Only one proce
 
 - **Pricing.** The brief asks for triage.
 - **Sending email and reading the shared inbox.** Emails are added as `.eml` files, and approved messages are recorded but not sent.
+- **Matching a broker's reply to its file.** A reply added as an email opens a new submission. Add its attachments to the original file with **Add a document** instead.
+- **Quote and decline letters.** The agents draft only the questions to the broker.
+- **Named workloads.** Work is queued by role, not shared out between the 14 underwriters.
 - **Real sign-in.** Anyone can act as any person here. A real version needs Tarnfield's single sign-on before the record can be relied on.
 - **Correcting the claims table or schedule rows on screen.** Add a corrected document instead.
 

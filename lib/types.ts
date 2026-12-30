@@ -77,6 +77,7 @@ export type Data = {
   message?: Message | null
   recommendation?: Recommendation
   stale?: string
+  referred_to?: Level // set when a person refers the file, and kept until it is decided
 }
 export type Submission = {
   id: string

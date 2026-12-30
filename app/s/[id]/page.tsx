@@ -26,7 +26,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         .map((e) => ({ at: e.at, actor: e.actor, ...e.payload }))}
       messages={h.events
         .filter((e) => e.kind === 'broker_message_approved')
-        .map((e) => ({ at: e.at, actor: e.actor }))}
+        .map((e) => ({ at: e.at, actor: e.actor, subject: e.payload.subject, body: e.payload.body }))}
     />
   )
 }

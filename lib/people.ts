@@ -33,7 +33,7 @@ export async function decide(id: string, u: Staff, choice: string, reason: strin
     { recommendation: r, rules } = s.data
   if (s.stage !== 'done' || !r || !rules || s.data.stale)
     throw new Problem('The recommendation is not up to date. Run the agents first.')
-  const needed = Math.max(rank(rules.authority), s.status === 'referred' ? rank(s.assigned) : 0)
+  const needed = Math.max(rank(rules.authority), rank(s.data.referred_to ?? 'underwriter'))
   if (choice === 'quote' && rank(u.role) < needed)
     throw new Problem(`Quoting this needs a ${LEVEL[LEVELS[needed]]}. Refer it instead.`)
   if (s.status === 'referred' && rank(u.role) < rank(s.assigned))
@@ -46,8 +46,8 @@ export async function decide(id: string, u: Staff, choice: string, reason: strin
   s.status = choice === 'quote' ? 'quoted' : choice === 'decline' ? 'declined' : 'referred'
   if (to) s.assigned = to
   const [won] = await q(
-    'update submissions set status=$2, assigned=$3 where id=$1 and status=$4 returning id',
-    [id, s.status, s.assigned, before],
+    'update submissions set status=$2, assigned=$3, data=data || $5::jsonb where id=$1 and status=$4 returning id',
+    [id, s.status, s.assigned, before, JSON.stringify(to ? { referred_to: to } : {})],
   )
   if (!won) throw new Problem('Someone else acted on this submission first. Reload to see what changed.')
   await log(id, who(u), 'decision', {

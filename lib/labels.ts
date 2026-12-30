@@ -1,3 +1,5 @@
+import type { Level } from './types'
+
 export const STEP: Record<string, string> = {
   quote: 'Quote',
   decline: 'Decline',
@@ -46,6 +48,7 @@ export const EVENT: Record<string, string> = {
   decision: 'Decision made',
 }
 export const LEVELS = ['underwriter', 'senior_underwriter', 'cuo'] as const
+export const higher = (a: Level, b?: Level): Level => (b && LEVELS.indexOf(b) > LEVELS.indexOf(a) ? b : a)
 export const money = (n: number | null | undefined) =>
   n == null ? 'Not given' : '$' + Math.round(n).toLocaleString('en-US')
 export const short = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : money(n))

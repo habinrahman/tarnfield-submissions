@@ -4,7 +4,7 @@ import { investigate } from './agents/investigator'
 import { recommend } from './agents/recommender'
 import type { Client } from './agents/loop'
 import { log, q, sha } from './db'
-import { money } from './labels'
+import { higher, money } from './labels'
 import { broker, brokers, hazard, searchRecords } from './policy-system'
 import { readFile } from './read-files'
 import { evaluate } from './rules'
@@ -197,10 +197,18 @@ export async function runNext(id: string, client?: Client): Promise<{ done: bool
         docs.map((d) => ({ ...d, bytes: bytes.find((x) => x.id === d.id)!.bytes })),
         client,
       )
-      s.data = { facts: out.facts, losses: out.losses, schedule: out.schedule, findings: [], lookups: [] }
+      const { referred_to } = s.data
+      s.data = {
+        facts: out.facts,
+        losses: out.losses,
+        schedule: out.schedule,
+        findings: [],
+        lookups: [],
+        referred_to,
+      }
       const twins = await refreshRules(s, 'Documents read')
       s.stage = 'investigate'
-      s.assigned = s.data.rules!.authority
+      s.assigned = higher(s.data.rules!.authority, referred_to)
       await save(s)
       await log(id, 'Intake agent', 'agent_intake', {
         trace,
@@ -215,6 +223,7 @@ export async function runNext(id: string, client?: Client): Promise<{ done: bool
           const fresh = (await getSubmission(t.id))!
           await refreshRules(fresh, `${id} arrived for the same business`)
           if (fresh.data.stale) fresh.stage = 'investigate'
+          if (fresh.status === 'waiting_broker') fresh.status = 'ready' // there is something new to ask
           await save(fresh)
         }
     } else if (s.stage === 'investigate') {
@@ -278,8 +287,10 @@ export async function runNext(id: string, client?: Client): Promise<{ done: bool
       s.data.recommendation = out
       delete s.data.stale
       s.stage = 'done'
-      s.status = 'ready'
-      s.assigned = s.data.rules!.authority
+      // A referral stands until it is decided, and a correction does not end the wait for a broker.
+      if (s.data.referred_to) s.status = 'referred'
+      else if (s.status !== 'waiting_broker') s.status = 'ready'
+      s.assigned = higher(s.data.rules!.authority, s.data.referred_to)
       await save(s)
       await log(id, 'Recommender agent', 'agent_recommend', {
         trace,

@@ -469,25 +469,29 @@ function Message({
   id: string
   m: { subject: string; body: string }
   to: { contact: string; email: string }
-  sent?: { at: string; actor: string }
+  sent?: { at: string; actor: string; subject: string; body: string }
   can: boolean
 }) {
-  const [r, go, busy] = useActionState(messageAction, null)
+  const [r, go, busy] = useActionState(messageAction, null),
+    same = sent?.subject === m.subject && sent?.body === m.body
   return (
     <form onSubmit={keepText(go)} className="panel">
       <input type="hidden" name="id" value={id} />
       <h2>Message to the broker</h2>
       <p>
-        {sent
+        {sent && same
           ? `Approved by ${sent.actor}, ${time(sent.at)}.`
           : `Drafted by the agent for ${to.contact} (${to.email}). Nothing goes out until a person approves it.`}
+        {sent && !same && ` An earlier message was approved by ${sent.actor}, ${time(sent.at)}.`}
       </p>
       <label htmlFor="subj">Subject</label>
       <input id="subj" name="subject" defaultValue={m.subject} readOnly={!can} />
       <label htmlFor="body">Message</label>
       <textarea id="body" name="body" rows={11} defaultValue={m.body} readOnly={!can} />
       {can && (
-        <button disabled={busy}>{busy ? 'Approving' : sent ? 'Approve again' : 'Approve message'}</button>
+        <button disabled={busy}>
+          {busy ? 'Approving' : sent && same ? 'Approve again' : 'Approve message'}
+        </button>
       )}
       <p className="hint">This demo records the approval but does not send email.</p>
       <Note r={r} />

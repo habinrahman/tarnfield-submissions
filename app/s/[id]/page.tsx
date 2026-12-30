@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { getDocs, getSubmission } from '@/lib/pipeline'
+import { agentSeconds, getDocs, getSubmission } from '@/lib/pipeline'
 import { history } from '@/lib/db'
 import { broker } from '@/lib/policy-system'
 import { me } from '@/lib/session'
@@ -13,6 +13,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       key={s.id}
       s={s}
       user={user}
+      seconds={(await agentSeconds())[s.id] ?? 0}
       broker={broker(s.broker_id)!}
       docs={docs.map((d) => ({
         id: d.id,

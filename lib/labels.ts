@@ -78,3 +78,9 @@ export const isDate = (s: string) => {
 export const MAX_MB = 4
 export const tooBig = (bytes: number) =>
   bytes > MAX_MB * 1024 * 1024 ? `That file is over ${MAX_MB} MB, which is the limit for this demo.` : null
+export const took = (seconds: number) =>
+  seconds < 1
+    ? 'under a second'
+    : seconds < 60
+      ? `${seconds} sec`
+      : `${Math.floor(seconds / 60)} min ${seconds % 60} sec`

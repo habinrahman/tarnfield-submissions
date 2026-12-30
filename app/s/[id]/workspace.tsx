@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { copyAction, correctAction, decideAction, documentAction, messageAction } from '@/app/actions'
 import { checkSize, keepText, Note, RunAgents } from '@/app/forms'
-import { day, FIELD, LEVEL, LEVELS, MAX_MB, money, STATUS, STEP, time } from '@/lib/labels'
+import { day, FIELD, LEVEL, LEVELS, MAX_MB, money, STATUS, STEP, time, took } from '@/lib/labels'
 import type { Fact, Source, Staff, Submission } from '@/lib/types'
 
 type D = {
@@ -39,6 +39,7 @@ const show = (f: Fact) =>
 export function Workspace({
   s,
   user,
+  seconds,
   broker,
   docs,
   decisions,
@@ -46,6 +47,7 @@ export function Workspace({
 }: {
   s: Submission
   user: Staff
+  seconds: number // how long the agents took
   broker: { name: string; contact: string; email: string }
   docs: D[]
   decisions: any[]
@@ -157,6 +159,7 @@ export function Workspace({
             <section className={`rec ${r.step} ${fresh ? '' : 'old'}`}>
               <h2>Agent recommendation: {STEP[r.step].toLowerCase()}</h2>
               <p className="summary">{r.summary}</p>
+              <p className="hint">The agents took {took(seconds)} to prepare this.</p>
               <div className="sides">
                 <div>
                   <h3>For</h3>

@@ -48,6 +48,17 @@ export async function addFile(id: string, name: string, bytes: Uint8Array) {
   return { name, sha256: sha(bytes), size: bytes.length }
 }
 
+/** How long the agents took on each file, from the record. If a step ran again, its latest run counts. */
+export async function agentSeconds(): Promise<Record<string, number>> {
+  const rows = await q(
+    `select submission_id, sum(seconds)::int as seconds from
+       (select distinct on (submission_id, kind) submission_id, (payload::jsonb #>> '{trace,seconds}')::int as seconds
+        from events where kind in ('agent_intake', 'agent_investigate', 'agent_recommend')
+        order by submission_id, kind, n desc) latest
+     group by submission_id`,
+  )
+  return Object.fromEntries(rows.map((r) => [r.submission_id, r.seconds]))
+}
 async function nextId() {
   const [{ next }] = await q(`select coalesce(max(substring(id from 5)::int),0)+1 as next from submissions`)
   return `SUB-${String(next).padStart(3, '0')}`

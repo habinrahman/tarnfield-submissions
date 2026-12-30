@@ -1,6 +1,6 @@
 import Link from 'next/link'
-import { day, LEVEL, short, STATUS, STEP } from '@/lib/labels'
-import { listSubmissions } from '@/lib/pipeline'
+import { day, LEVEL, short, STATUS, STEP, took } from '@/lib/labels'
+import { agentSeconds, listSubmissions } from '@/lib/pipeline'
 import { broker } from '@/lib/policy-system'
 import { me } from '@/lib/session'
 import type { Submission } from '@/lib/types'
@@ -11,6 +11,7 @@ const start = (s: Submission) => String(val(s, 'effective_date') ?? '9999')
 const open = (s: Submission) => s.status !== 'quoted' && s.status !== 'declined'
 
 export default async function Queue() {
+  const seconds = await agentSeconds()
   const user = await me(),
     all = (await listSubmissions()).sort(
       (a, b) => start(a).localeCompare(start(b)) || a.received.localeCompare(b.received),
@@ -102,6 +103,7 @@ export default async function Queue() {
                           <span>
                             {s.copy_of ? `Copy of ${s.copy_of}, received` : 'Received'} {day(s.received)}
                           </span>
+                          {r && !s.data.stale && <span>Agents took {took(seconds[s.id] ?? 0)}</span>}
                         </span>
                       </Link>
                     </li>

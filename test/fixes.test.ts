@@ -4,11 +4,11 @@ import { beforeEach, test } from 'node:test'
 process.env.LOCAL_DB = 'memory://'
 process.env.DAILY_AGENT_STEPS = '9999'
 delete process.env.DATABASE_URL
-const { receiveEmail, getSubmission, runNext } = await import('../lib/pipeline')
+const { agentSeconds, receiveEmail, getSubmission, runNext } = await import('../lib/pipeline')
 const { addDocument, approveMessage, copySample, correctFact, decide } = await import('../lib/people')
 const { evaluate } = await import('../lib/rules')
-const { history, q } = await import('../lib/db')
-const { tooBig } = await import('../lib/labels')
+const { history, log, q } = await import('../lib/db')
+const { took, tooBig } = await import('../lib/labels')
 const { staff } = await import('../lib/policy-system')
 const { intakeScript, play } = await import('./fixtures')
 const { scripted } = await import('./scripted')
@@ -233,4 +233,14 @@ test('the same broker sending the same business again is flagged, with a link to
   const { id } = await copySample('SUB-001', as('UW-1'))
   await play(id, 'intake', 'SUB-001')
   assert.equal((await flagged(id)).length, 0) // a fresh copy is not a repeat
+})
+
+test('the time shown is the latest run of each agent, added up from the record', async () => {
+  const ran = (kind: string, seconds: number) => log('SUB-001', 'Agent', kind, { trace: { seconds } })
+  await ran('agent_intake', 30)
+  await ran('agent_investigate', 50)
+  await ran('agent_investigate', 40) // it ran again after a correction
+  await ran('agent_recommend', 12)
+  assert.deepEqual(await agentSeconds(), { 'SUB-001': 82 })
+  assert.equal(took(82), '1 min 22 sec')
 })

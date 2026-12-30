@@ -157,6 +157,21 @@ test('when two brokers send the same business, a quote needs the letter, and onl
   await assert.rejects(decide('SUB-006', senior, 'quote', why, true), /already been quoted/)
   await decide('SUB-006', senior, 'decline', why) // declining the other file is still possible
 })
+test('two people quoting the two files at the same moment cannot both succeed', async () => {
+  await playHotels()
+  await Promise.allSettled([
+    decide('SUB-005', as('UW-2'), 'quote', why, true),
+    decide('SUB-006', as('CUO'), 'quote', why, true),
+  ])
+  const quoted = []
+  for (const id of ['SUB-005', 'SUB-006']) {
+    const isQuoted = (await get(id)).status === 'quoted',
+      logged = (await history(id)).events.some((e) => e.kind === 'decision')
+    assert.equal(logged, isQuoted) // nothing is recorded for the one that was refused
+    if (isQuoted) quoted.push(id)
+  }
+  assert.ok(quoted.length < 2)
+})
 test('a file from only one broker needs no letter', async () => {
   await play('SUB-001')
   await decide('SUB-001', as('UW-1'), 'quote', why)

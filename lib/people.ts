@@ -60,6 +60,12 @@ export async function decide(id: string, u: Staff, choice: string, reason: strin
     if (to) s.assigned = to
     if (to) s.data.referred_to = to
     await save(s, holder)
+    // Looked at again after saving, in case both brokers' files were being quoted at the same moment.
+    if (choice === 'quote' && (await duplicatesOf(s)).some((t) => t.status === 'quoted')) {
+      s.status = before
+      await save(s, holder)
+      throw new Problem('Someone was quoting the other broker at the same moment. Reload, then try again.')
+    }
     await log(id, who(u), 'decision', {
       choice,
       reason: reason.trim(),

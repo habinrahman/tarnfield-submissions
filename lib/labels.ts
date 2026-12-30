@@ -65,3 +65,8 @@ export const time = (s: string) =>
     minute: '2-digit',
     timeZone: 'America/New_York',
   }) + ' ET'
+/** True only for a real calendar date written YYYY-MM-DD. */
+export const isDate = (s: string) => {
+  const d = new Date(`${s}T00:00:00Z`)
+  return /^\d{4}-\d\d-\d\d$/.test(s) && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s
+}

@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { beforeEach, test } from 'node:test'
+process.env.LOCAL_DB = 'memory://'
+process.env.DAILY_AGENT_STEPS = '9999'
+delete process.env.DATABASE_URL
+const { receiveEmail, getSubmission } = await import('../lib/pipeline')
+const { correctFact } = await import('../lib/people')
+const { q } = await import('../lib/db')
+const { staff } = await import('../lib/policy-system')
+const { play } = await import('./fixtures')
+
+const dir = 'sample-data/submissions/',
+  as = (id: string) => staff.find((s) => s.id === id)!
+const get = async (id: string) => (await getSubmission(id))!
+const fact = async (id: string, field: string) => (await get(id)).data.facts.find((f) => f.field === field)!
+
+// Every test starts from the nine untouched samples.
+beforeEach(async () => {
+  await q('truncate events, files, policy_records, submissions cascade')
+  for (const d of readdirSync(dir).sort()) await receiveEmail(readFileSync(`${dir}${d}/email.eml`))
+})
+
+test('a corrected date must be a real date', async () => {
+  await play('SUB-001')
+  const { id } = await fact('SUB-001', 'effective_date')
+  for (const bad of ['next month', '2027-13-01', '2027-02-30'])
+    await assert.rejects(correctFact('SUB-001', as('UA-1'), id, bad, 'Broker phoned'), /real date/)
+  await correctFact('SUB-001', as('UA-1'), id, '2027-02-15', 'Broker phoned')
+  assert.equal((await fact('SUB-001', 'effective_date')).value, '2027-02-15')
+})

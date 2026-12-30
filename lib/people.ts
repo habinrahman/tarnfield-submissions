@@ -1,5 +1,5 @@
 import { log, q } from './db'
-import { FIELD, LEVEL, LEVELS } from './labels'
+import { FIELD, isDate, LEVEL, LEVELS } from './labels'
 import { addFile, getSubmission, Problem, refreshRules } from './pipeline'
 import { createRecord } from './policy-system'
 import type { Level, Message, Staff, Submission } from './types'
@@ -109,6 +109,8 @@ export async function correctFact(id: string, u: Staff, factId: string, raw: str
     value = numeric ? Number(raw.replace(/[$,\s]/g, '')) : raw.trim()
   if (value === '' || (numeric && !Number.isFinite(value)))
     throw new Problem(numeric ? 'Enter a number.' : 'Enter a value.')
+  if (f.field === 'effective_date' && !isDate(String(value)))
+    throw new Problem('Enter a real date as YYYY-MM-DD, for example 2027-02-15.')
   if (value === f.value) throw new Problem('That is already the value.')
   const from = f.value
   f.corrected = { from, by: who(u), reason: reason.trim() }

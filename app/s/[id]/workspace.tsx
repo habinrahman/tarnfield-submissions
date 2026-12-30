@@ -523,7 +523,12 @@ function Detail({ f, id, can, open }: { f: Fact; id: string; can: boolean; open:
             <input type="hidden" name="fact" value={f.id} />
             <label>
               New value
-              <input name="value" defaultValue={String(f.value ?? '')} required />
+              <input
+                name="value"
+                type={f.field === 'effective_date' ? 'date' : 'text'}
+                defaultValue={String(f.value ?? '')}
+                required
+              />
             </label>
             <label>
               Why

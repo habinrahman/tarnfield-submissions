@@ -1,7 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { checkQuote } from '../read-files'
-import { FIELD } from '../labels'
+import { FIELD, isDate } from '../labels'
 import type { Data, Doc, Location } from '../types'
 import { Fix, runAgent, type Client } from './loop'
 
@@ -241,8 +241,8 @@ export async function intake(docs: (Doc & { bytes: Uint8Array })[], client?: Cli
             }
             if (f.field === 'all_sprinklered' && !['yes', 'no'].includes(value))
               problems.push('all_sprinklered: must be "yes", "no" or null.')
-            if (f.field === 'effective_date' && !/^\d{4}-\d\d-\d\d$/.test(String(value)))
-              problems.push('effective_date: must be YYYY-MM-DD.')
+            if (f.field === 'effective_date' && !isDate(String(value)))
+              problems.push('effective_date: must be a real date as YYYY-MM-DD.')
             const check = checkQuote(docs, f.file ?? '', f.quote ?? '')
             if (check === 'not_found')
               problems.push(`${f.field}: the quote is not in ${f.file ?? 'the file'}. Copy it exactly.`)

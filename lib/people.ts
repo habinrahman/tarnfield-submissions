@@ -1,5 +1,5 @@
 import { history, log } from './db'
-import { FIELD, isDate, LEVEL, LEVELS } from './labels'
+import { differs, FIELD, isDate, LEVEL, LEVELS } from './labels'
 import { save } from './lock'
 import {
   addCopy,
@@ -55,9 +55,6 @@ export async function decide(id: string, u: Staff, choice: string, reason: strin
       )
     const to = choice === 'refer' ? LEVELS[Math.max(needed, rank(u.role) + 1)] : null
     const before = s.status
-    // A recommended referral is met once it is decided by someone a referral would have reached.
-    const reached = r.step === 'refer' && rank(u.role) >= Math.max(needed, rank('senior_underwriter'))
-    const differs = choice !== r.step && !reached
     s.status = choice === 'quote' ? 'quoted' : choice === 'decline' ? 'declined' : 'referred'
     if (to) s.assigned = to
     if (to) s.data.referred_to = to
@@ -73,7 +70,7 @@ export async function decide(id: string, u: Staff, choice: string, reason: strin
       reason: reason.trim(),
       referred_to: to && LEVEL[to],
       recommended: r.step,
-      differs_from_recommendation: differs,
+      differs_from_recommendation: differs(choice, r.step, rank(u.role), needed),
       decided_while: before,
       ...(twins.length ? { broker_of_record_letter: 'Confirmed by the person deciding' } : {}),
       authority_needed_to_quote: rules.authority,

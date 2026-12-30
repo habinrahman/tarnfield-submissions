@@ -10,7 +10,7 @@ const { isHeld } = await import('../lib/lock')
 const { addDocument, approveMessage, copySample, correctFact, decide } = await import('../lib/people')
 const { evaluate } = await import('../lib/rules')
 const { history, log, q } = await import('../lib/db')
-const { took, tooBig } = await import('../lib/labels')
+const { differs, took, tooBig } = await import('../lib/labels')
 const { broker, brokers, staff } = await import('../lib/policy-system')
 const { intakeScript, play } = await import('./fixtures')
 const { scripted } = await import('./scripted')
@@ -27,6 +27,15 @@ const at = async (id: string) => {
 }
 const fact = async (id: string, field: string) => (await get(id)).data.facts.find((f) => f.field === field)!
 
+test('the screen asks for a different view to be explained exactly when the record will show one', () => {
+  const [underwriter, senior, cuo] = [0, 1, 2]
+  assert.equal(differs('quote', 'refer', underwriter, underwriter), true) // no rule asks for it, only the agent
+  assert.equal(differs('quote', 'refer', senior, underwriter), false)
+  assert.equal(differs('decline', 'refer', senior, cuo), true) // it needed to go higher still
+  assert.equal(differs('decline', 'refer', cuo, cuo), false)
+  assert.equal(differs('refer', 'refer', underwriter, underwriter), false)
+  assert.equal(differs('quote', 'clarify', cuo, underwriter), true)
+})
 test('a file over the limit is refused with a plain message', () => {
   assert.equal(tooBig(4 * 1024 * 1024), null)
   assert.match(tooBig(4 * 1024 * 1024 + 1)!, /over 4 MB/)

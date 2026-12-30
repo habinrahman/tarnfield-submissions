@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { copyAction, correctAction, decideAction, documentAction, messageAction } from '@/app/actions'
 import { checkSize, keepText, Note, RunAgents } from '@/app/forms'
-import { day, FIELD, LEVEL, LEVELS, MAX_MB, money, STATUS, STEP, time, took } from '@/lib/labels'
+import { day, differs, FIELD, LEVEL, LEVELS, MAX_MB, money, STATUS, STEP, time, took } from '@/lib/labels'
 import type { Fact, Source, Staff, Submission } from '@/lib/types'
 
 type D = {
@@ -213,6 +213,7 @@ export function Workspace({
               canAct={s.status !== 'referred' || mineLevel >= LEVELS.indexOf(s.assigned)}
               referredTo={LEVEL[s.assigned]}
               step={r!.step}
+              goesAgainst={(x) => differs(x, r!.step, mineLevel, needed)}
               letterFrom={d.rules!.hits.some((h) => h.id === 'D1') ? broker.name : null}
             />
           )}
@@ -408,6 +409,7 @@ function Decide({
   canAct,
   referredTo,
   step,
+  goesAgainst,
   letterFrom,
 }: {
   id: string
@@ -417,6 +419,7 @@ function Decide({
   canAct: boolean
   referredTo: string
   step: string
+  goesAgainst: (choice: string) => boolean // the same check the record uses
   letterFrom: string | null // the broker who must hold the letter, when two brokers sent the business
 }) {
   const [r, go, busy] = useActionState(decideAction, null),
@@ -456,7 +459,7 @@ function Decide({
       {step === 'refer' && canQuote && needed !== LEVEL.underwriter && (
         <p className="hint">This came to you because quoting it needs a {needed}.</p>
       )}
-      {c && c !== step && !(step === 'refer' && canQuote) && (
+      {c && goesAgainst(c) && (
         <p className="hint">
           {step === 'clarify'
             ? 'The agent suggests asking the broker first.'

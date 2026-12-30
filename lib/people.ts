@@ -1,7 +1,16 @@
 import { log } from './db'
 import { FIELD, isDate, LEVEL, LEVELS } from './labels'
 import { save } from './lock'
-import { addCopy, addFile, asHolder, duplicatesOf, getSubmission, Problem, refreshRules } from './pipeline'
+import {
+  addCopy,
+  addFile,
+  asHolder,
+  duplicatesOf,
+  getSubmission,
+  leakIn,
+  Problem,
+  refreshRules,
+} from './pipeline'
 import { broker, createRecord } from './policy-system'
 import type { Level, Message, Staff, Submission } from './types'
 
@@ -91,6 +100,11 @@ export async function approveMessage(id: string, u: Staff, m: Message) {
   await change(id, async (s, holder) => {
     if (s.stage !== 'done' || s.data.stale)
       throw new Problem('Run the agents first, so the message matches the current details.')
+    const leak = await leakIn(s, m)
+    if (leak)
+      throw new Problem(
+        `The message mentions "${leak}". Take out anything about other brokers or submissions, then approve it.`,
+      )
     const draft = s.data.message
     s.data.message = m
     if (s.status === 'ready') s.status = 'waiting_broker'

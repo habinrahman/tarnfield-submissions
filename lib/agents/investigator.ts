@@ -31,7 +31,11 @@ type Lookups = {
 export async function investigate(
   d: Data,
   docs: Doc[],
-  ctx: { received: string; broker: { name: string; contact: string }; hiddenNames: string[] },
+  ctx: {
+    received: string
+    broker: { name: string; contact: string }
+    leakIn: (m: Message) => Promise<string | undefined>
+  },
   look: Lookups,
   client?: Client,
 ) {
@@ -133,7 +137,7 @@ export async function investigate(
             .max(10),
           broker_message: z.object({ subject: z.string(), body: z.string() }).nullable(),
         }),
-        run: ({ findings, broker_message }) => {
+        run: async ({ findings, broker_message }) => {
           const problems: string[] = [],
             flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
           if (!searched) problems.push('Search the policy system before you finish.')
@@ -155,11 +159,7 @@ export async function investigate(
           }))
           if ((mustAsk || findings.some((f: any) => f.needs_broker)) && !broker_message)
             problems.push('A message to the broker is needed.')
-          const leak = ctx.hiddenNames.find(
-            (n) =>
-              broker_message &&
-              `${broker_message.subject} ${broker_message.body}`.toLowerCase().includes(n.toLowerCase()),
-          )
+          const leak = broker_message && (await ctx.leakIn(broker_message))
           if (leak)
             problems.push(
               `The message mentions "${leak}". Remove anything about other brokers or submissions.`,

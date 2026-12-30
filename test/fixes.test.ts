@@ -11,7 +11,7 @@ const { addDocument, approveMessage, copySample, correctFact, decide } = await i
 const { evaluate } = await import('../lib/rules')
 const { history, log, q } = await import('../lib/db')
 const { took, tooBig } = await import('../lib/labels')
-const { staff } = await import('../lib/policy-system')
+const { broker, brokers, staff } = await import('../lib/policy-system')
 const { intakeScript, play } = await import('./fixtures')
 const { scripted } = await import('./scripted')
 
@@ -363,4 +363,33 @@ test('at the daily limit a new file is kept, and says why the agents did not sta
   assert.equal(stage, 'intake')
   assert.match(error!, /daily limit/)
   assert.equal(holder, null)
+})
+
+test('a message cannot name another broker, whoever wrote it', async () => {
+  await play('SUB-002') // no other broker sent this business, so the check cannot rely on a match
+  const own = broker((await get('SUB-002')).broker_id)!,
+    send = (body: string) => approveMessage('SUB-002', as('UA-1'), { subject: 'Two items', body })
+  for (const b of brokers.filter((x) => x.id !== own.id))
+    for (const name of [
+      b.name,
+      b.name.replace('&', 'and').toUpperCase(),
+      b.name.split(' ')[0],
+      b.contact,
+      b.email,
+    ])
+      await assert.rejects(
+        send(`We also heard from ${name}, so please confirm.`),
+        /The message mentions/,
+        name,
+      )
+  await assert.rejects(send('This matches SUB-005.'), /mentions "SUB-005"/)
+  assert.equal((await get('SUB-002')).status, 'ready')
+  await send(`Dear ${own.contact} at ${own.name}, about SUB-002: please send the two missing years.`)
+  assert.equal((await get('SUB-002')).status, 'waiting_broker')
+})
+test('a message about the hotels cannot use the name the other broker gave', async () => {
+  await playHotels()
+  const send = (body: string) => approveMessage('SUB-005', as('UA-1'), { subject: 'Letter', body })
+  await assert.rejects(send('Is this the same as Meridian Lane Hospitality?'), /Meridian Lane Hospitality/)
+  await send('Please send a signed broker of record letter for Meridian Lane Hotels LLC.')
 })

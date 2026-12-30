@@ -9,7 +9,7 @@ import { letGo, mustHold, Replaced, save, take, whileAlive } from './lock'
 import { broker, brokers, hazard, searchRecords } from './policy-system'
 import { readFile, squash } from './read-files'
 import { evaluate } from './rules'
-import { Problem, type Data, type Doc, type Fact, type Finding, type Submission } from './types'
+import { Problem, type Data, type Doc, type Fact, type Finding, type Message, type Submission } from './types'
 
 export { Problem }
 
@@ -252,6 +252,36 @@ export async function refreshRules(s: Submission, because: string): Promise<bool
   return moved
 }
 
+/**
+ * Finds anything in a broker message that gives away another broker or another submission.
+ * Used on the agent's draft and again on what a person approves.
+ */
+export async function leakIn(s: Submission, m: Message): Promise<string | undefined> {
+  const words = (x: string) =>
+    ` ${x
+      .toLowerCase()
+      .replace(/&/g, ' and ')
+      .match(/[a-z0-9]+/g)
+      ?.join(' ')} `
+  const own = broker(s.broker_id)!,
+    fine = words(`${own.name} ${own.contact} ${factOf(s.data, 'insured')}`), // these belong in the message
+    said = words(`${m.subject} ${m.body}`)
+  const secret = [
+    ...brokers
+      .filter((b) => b.id !== own.id)
+      .flatMap((b) => [
+        b.name,
+        b.name.split(' ')[0],
+        b.contact,
+        b.contact.split(' ').at(-1)!,
+        b.email.split('@')[1].split('.')[0],
+      ]),
+    ...(await duplicatesOf(s)).map((t) => String(factOf(t.data, 'insured'))),
+    ...(said.match(/sub \d+/g) ?? []).map((x) => x.replace(' ', '-').toUpperCase()).filter((x) => x !== s.id),
+  ]
+  return secret.find((x) => said.includes(words(x)) && !fine.includes(words(x)))
+}
+
 const COULD_NOT_FINISH =
   'The agents could not finish this step. Finished steps are saved, so try again in a few minutes.'
 
@@ -401,24 +431,13 @@ async function step(id: string, holder: string, client?: Client): Promise<Progre
           await leaveNote(o.id, `${id} arrived for the same business`)
     } else if (s.stage === 'investigate') {
       await refreshRules(s, 'Checked again before investigating')
-      const twins = await duplicatesOf(s)
       const { out, trace } = await investigate(
         s.data,
         docs,
         {
           received: s.received,
           broker: b,
-          hiddenNames: twins.flatMap((t) => {
-            const o = broker(t.broker_id)!
-            return [
-              t.id,
-              o.name,
-              o.contact,
-              factOf(t.data, 'insured') !== factOf(s.data, 'insured')
-                ? String(factOf(t.data, 'insured'))
-                : o.name,
-            ]
-          }),
+          leakIn: (m) => leakIn(s, m),
         },
         {
           policy: async (x) => ({

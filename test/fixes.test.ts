@@ -393,3 +393,22 @@ test('a message about the hotels cannot use the name the other broker gave', asy
   await assert.rejects(send('Is this the same as Meridian Lane Hospitality?'), /Meridian Lane Hospitality/)
   await send('Please send a signed broker of record letter for Meridian Lane Hotels LLC.')
 })
+
+test('a wood-frame building over $5M is referred, and a metal frame is not wood', async () => {
+  await play('SUB-001')
+  const { data } = await get('SUB-001'),
+    rulesFor = (construction: string, total: number) => {
+      const locations = data.schedule!.locations.map((l) => ({ ...l, construction, total }))
+      return evaluate(
+        { ...data, schedule: { ...data.schedule!, locations, total: 9_000_000 } },
+        { received: '2026-12-28T13:42:00Z', duplicates: [], past: [] },
+      )
+    }
+  for (const wood of ['Frame', 'wood frame ']) {
+    const r = rulesFor(wood, 5_000_001)
+    assert.deepEqual([r.hits.map((h) => h.id), r.step, r.authority], [['A7'], 'refer', 'senior_underwriter'])
+  }
+  assert.deepEqual(rulesFor('Frame', 5_000_000).hits, []) // at the limit, not over it
+  assert.deepEqual(rulesFor('Metal frame', 9_000_000).hits, [])
+  assert.deepEqual(rulesFor('Joisted masonry', 9_000_000).hits, [])
+})

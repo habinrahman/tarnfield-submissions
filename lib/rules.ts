@@ -58,6 +58,13 @@ export function evaluate(d: Data, ctx: Context): Rules {
       'A6',
       `Building over ${rule('A6').age_over_years} years old without recent roof and wiring updates (${rows(old)}).`,
     )
+  // The whole entry has to match, because "Metal frame" is not wood.
+  const wood = locs.filter(
+    (l) =>
+      l.total > rule('A7').location_value_over &&
+      rule('A7').construction.includes(l.construction?.trim().toLowerCase()),
+  )
+  if (wood.length) hit('A7', `${money(wood[0].total)} wood-frame location (${rows(wood)}).`)
 
   const missing = [
     !schedule && 'schedule of locations and values',

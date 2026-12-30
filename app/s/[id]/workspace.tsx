@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { correctAction, decideAction, documentAction, messageAction } from '@/app/actions'
-import { Note, RunAgents } from '@/app/forms'
+import { keepText, Note, RunAgents } from '@/app/forms'
 import { day, FIELD, LEVEL, LEVELS, money, STATUS, STEP, time } from '@/lib/labels'
 import type { Fact, Source, Staff, Submission } from '@/lib/types'
 
@@ -210,6 +210,7 @@ export function Workspace({
           )}
           {d.message && (
             <Message
+              key={String(fresh)} // a new draft replaces the old text once the agents have run again
               id={s.id}
               m={d.message}
               to={broker}
@@ -416,7 +417,7 @@ function Decide({
       </section>
     )
   return (
-    <form action={go} className="panel">
+    <form onSubmit={keepText(go)} className="panel">
       <input type="hidden" name="id" value={id} />
       <h2>Your decision</h2>
       <fieldset>
@@ -473,7 +474,7 @@ function Message({
 }) {
   const [r, go, busy] = useActionState(messageAction, null)
   return (
-    <form action={go} className="panel">
+    <form onSubmit={keepText(go)} className="panel">
       <input type="hidden" name="id" value={id} />
       <h2>Message to the broker</h2>
       <p>
@@ -517,7 +518,7 @@ function Detail({ f, id, can, open }: { f: Fact; id: string; can: boolean; open:
           </p>
         )}
         {edit && (
-          <form action={go} className="fix">
+          <form onSubmit={keepText(go)} className="fix">
             <input type="hidden" name="id" value={id} />
             <input type="hidden" name="fact" value={f.id} />
             <label>

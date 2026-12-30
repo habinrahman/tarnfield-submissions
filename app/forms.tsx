@@ -1,6 +1,6 @@
 'use client'
 import { useRouter } from 'next/navigation'
-import { useActionState, useState } from 'react'
+import { startTransition, useActionState, useState, type FormEvent } from 'react'
 import { actAs, receiveAction, type Result } from './actions'
 
 export const Note = ({ r }: { r: Result }) =>
@@ -9,6 +9,12 @@ export const Note = ({ r }: { r: Result }) =>
       {r.error ?? r.ok}
     </p>
   ) : null
+/** Submits a form without React's automatic reset, so an error never wipes what someone typed. */
+export const keepText = (send: (f: FormData) => void) => (e: FormEvent<HTMLFormElement>) => {
+  e.preventDefault()
+  const typed = new FormData(e.currentTarget)
+  startTransition(() => send(typed))
+}
 export function ActAs({ current, people }: { current: string; people: { id: string; label: string }[] }) {
   return (
     <form action={actAs} className="actas">

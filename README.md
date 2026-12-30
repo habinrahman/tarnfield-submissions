@@ -96,7 +96,7 @@ With no `DATABASE_URL`, the app uses a local database in `.data`. Only one proce
 
 | Open point | What we assumed |
 |---|---|
-| How the three days split | Nobody has measured it. 45 minutes of work in three working days (24 hours) is about 3%, so we assume the rest is waiting. For the six in ten complete files, that is the queue for an assistant and then an underwriter. For the four in ten with something missing, we assume most of it is waiting for the broker. A pilot should time each step. |
+| How the three days split | Nobody has measured it. An assistant's 45 minutes is about 3% of three working days (24 hours). We do not know how long an underwriter spends, but 14 of them working on nothing else could give each file about two hours at most. So even then, over 85% of the three days is waiting. For the six in ten complete files, that is the queue for an assistant and then an underwriter. For the four in ten with something missing, we assume most of it is waiting for the broker. A pilot should time each step. |
 | Who can approve an exception | A senior underwriter up to $50M, the Chief Underwriting Officer above that. Never an underwriter, however small the file. |
 | Who approves broker messages | The underwriting assistant, because assistants write them today. |
 | How to spot the same business from two brokers | Same FEIN from a different broker within 90 days. The agent also searches by name. Neither broker gets terms until one sends a signed broker of record letter. |

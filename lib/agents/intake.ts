@@ -1,9 +1,8 @@
-import type Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { checkQuote } from '../read-files'
 import { FIELD, isDate } from '../labels'
 import type { Data, Doc, Location } from '../types'
-import { Fix, runAgent, type Client } from './loop'
+import { Fix, runAgent, type Block, type Client } from './loop'
 
 export const PROMPT = `You are the intake agent at Tarnfield Commercial Insurance. You read what a broker sent and record it accurately, so an underwriting assistant does not have to key it in.
 
@@ -41,18 +40,10 @@ const line = (r: (string | number | null)[], i: number) =>
 
 export async function intake(docs: (Doc & { bytes: Uint8Array })[], client?: Client) {
   const out: Pick<Data, 'facts' | 'losses' | 'schedule'> = { facts: [] }
-  const content: Anthropic.ContentBlockParam[] = []
+  const content: Block[] = []
   for (const d of docs) {
     if (d.read.kind === 'pdf')
-      content.push({
-        type: 'document',
-        title: d.name,
-        source: {
-          type: 'base64',
-          media_type: 'application/pdf',
-          data: Buffer.from(d.bytes).toString('base64'),
-        },
-      })
+      content.push({ type: 'document', title: d.name, data: Buffer.from(d.bytes).toString('base64') })
     else if (d.read.sheets)
       for (const s of d.read.sheets) {
         const n = s.rows.length,
@@ -74,7 +65,6 @@ export async function intake(docs: (Doc & { bytes: Uint8Array })[], client?: Cli
   content.push({
     type: 'text',
     text: `Files received: ${docs.map((d) => d.name).join(', ')}. Record this submission.`,
-    cache_control: { type: 'ephemeral' },
   })
 
   const trace = await runAgent({

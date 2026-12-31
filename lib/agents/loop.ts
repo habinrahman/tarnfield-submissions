@@ -1,12 +1,32 @@
-import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { sha } from '../db'
 import { Problem } from '../types'
+import { gemini } from './gemini'
 
 export type Tool = { description: string; input: z.ZodType; run: (input: any) => Promise<unknown> | unknown }
-export type Client = {
-  messages: { create: (body: Anthropic.MessageCreateParamsNonStreaming) => Promise<Anthropic.Message> }
+/** One piece of the conversation. `step` is what the model sent, kept untouched so it can be sent back. */
+export type Block =
+  | { type: 'text'; text: string }
+  | { type: 'document'; title: string; data: string } // a PDF, in base64
+  | { type: 'tool_use'; id: string; name: string; input: unknown; step: unknown }
+  | { type: 'tool_result'; tool_use_id: string; content: string; is_error: boolean }
+  | { type: 'other'; step: unknown } // the model's thinking or text
+type Turn = { role: 'user' | 'assistant'; content: Block[] }
+export type Request = {
+  model: string
+  max_tokens: number
+  system: string
+  tools: { name: string; description: string; input_schema: Record<string, unknown> }[]
+  messages: Turn[]
 }
+export type Reply = {
+  model: string
+  stop_reason: string
+  usage: { input_tokens: number; output_tokens: number }
+  content: Block[]
+}
+/** Any model can go behind this. The app uses lib/agents/gemini.ts, and the tests play back answers. */
+export type Client = { messages: { create: (body: Request) => Promise<Reply> } }
 export type Trace = {
   model: string
   prompt_version: string
@@ -19,23 +39,23 @@ export type Trace = {
 /** Thrown by a tool to send the agent back to fix its answer. */
 export class Fix extends Error {}
 
-export const MODEL = process.env.AGENT_MODEL || 'claude-sonnet-5-6'
+export const MODEL = process.env.AGENT_MODEL || 'gemini-3.8-flash'
 
 /**
- * One agent: Claude, a prompt and a set of tools. Claude chooses which tools to call and when.
+ * One agent: a model, a prompt and a set of tools. The model chooses which tools to call and when.
  * It finishes only when the `finish` tool accepts its answer.
  */
 export async function runAgent(a: {
   system: string
-  content: Anthropic.ContentBlockParam[]
+  content: Block[]
   tools: Record<string, Tool>
   finish: string
   client?: Client
   maxTurns?: number
 }): Promise<Trace> {
-  const client = a.client ?? (new Anthropic({ maxRetries: 3, timeout: 240_000 }) as unknown as Client)
+  const client = a.client ?? gemini()
   const started = Date.now(),
-    messages: Anthropic.MessageParam[] = [{ role: 'user', content: a.content }]
+    messages: Turn[] = [{ role: 'user', content: a.content }]
   const trace: Trace = {
     model: MODEL,
     prompt_version: sha(a.system).slice(0, 10),
@@ -47,27 +67,24 @@ export async function runAgent(a: {
   }
   const tools = Object.entries(a.tools).map(([name, t]) => {
     const { $schema, ...schema } = z.toJSONSchema(t.input) as Record<string, unknown>
-    return { name, description: t.description, input_schema: schema as Anthropic.Tool.InputSchema }
+    return { name, description: t.description, input_schema: schema }
   })
   while (trace.turns < (a.maxTurns ?? 14)) {
     const res = await client.messages.create({
       model: MODEL,
-      max_tokens: 12000,
+      max_tokens: 24000, // the model's thinking counts too
       system: a.system,
       tools,
       messages,
     })
     trace.turns++
     trace.model = res.model ?? MODEL
-    trace.input_tokens +=
-      res.usage.input_tokens +
-      (res.usage.cache_read_input_tokens ?? 0) +
-      (res.usage.cache_creation_input_tokens ?? 0)
+    trace.input_tokens += res.usage.input_tokens
     trace.output_tokens += res.usage.output_tokens
     if (res.stop_reason === 'refusal')
       throw new Problem('The model declined to process this submission. A person needs to prepare it.')
     messages.push({ role: 'assistant', content: res.content })
-    const results: Anthropic.ToolResultBlockParam[] = []
+    const results: Block[] = []
     let finished = false
     for (const block of res.content) {
       if (block.type !== 'tool_use') continue

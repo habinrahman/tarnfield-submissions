@@ -43,6 +43,7 @@ export function ActAs({ current, people }: { current: string; people: { id: stri
     </form>
   )
 }
+export const NO_REAL_DOCS = 'This is a demo. Do not add real customer documents.'
 export function Receive() {
   const [r, go, busy] = useActionState(checkSize(receiveAction), null)
   return (
@@ -52,6 +53,7 @@ export function Receive() {
       <button className="quiet" disabled={busy}>
         {busy ? 'Adding' : 'Add to queue'}
       </button>
+      <p className="hint">{NO_REAL_DOCS}</p>
       <Note r={r} />
     </form>
   )

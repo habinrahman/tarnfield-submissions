@@ -2,6 +2,7 @@ import PostalMime from 'postal-mime'
 import { intake } from './agents/intake'
 import { investigate } from './agents/investigator'
 import { recommend } from './agents/recommender'
+import { gemini, RUN_LIMIT } from './agents/gemini'
 import type { Client } from './agents/loop'
 import { log, q, sha } from './db'
 import { FIELD, higher, money } from './labels'
@@ -343,14 +344,19 @@ export async function runNext(id: string, client?: Client): Promise<Progress> {
  * hands back the work, so the web app can answer the browser first. If the host cuts the work short,
  * finished steps are kept and the next run carries on from there.
  */
-export async function startRun(id: string, client?: Client): Promise<() => Promise<void>> {
+export async function startRun(
+  id: string,
+  client?: Client,
+  deadline = Date.now() + RUN_LIMIT,
+): Promise<() => Promise<void>> {
   if (!(await getSubmission(id))) throw new Problem('That submission does not exist.')
   await checkLimit()
+  const agents = client ?? gemini(deadline) // all three agents share one deadline
   const holder = await take(id)
   return () =>
     thenLetGo(id, holder, async () => {
       for (;;) {
-        const { done } = await step(id, holder, client)
+        const { done } = await step(id, holder, agents)
         const lookAgain = await readNote(id, holder)
         if (done && !lookAgain) return
       }
@@ -361,8 +367,9 @@ export async function startRun(id: string, client?: Client): Promise<() => Promi
 
 /** Starts several files at once. A file that cannot start is kept, and shows why. */
 export async function startRuns(ids: string[], client?: Client): Promise<() => Promise<void>> {
+  const deadline = Date.now() + RUN_LIMIT
   const start = (id: string) =>
-    startRun(id, client).catch(async (e) => {
+    startRun(id, client, deadline).catch(async (e) => {
       if (!(e instanceof Problem)) throw e
       await q('update submissions set error=$2 where id=$1 and holder is null', [id, e.message])
       return async () => {}
@@ -387,8 +394,6 @@ async function step(id: string, holder: string, client?: Client): Promise<Progre
   try {
     if (s.stage === 'done') return { done: true, stage: 'done' }
     await checkLimit()
-    if (!client && !process.env.ANTHROPIC_API_KEY)
-      throw new Problem('The agents are not connected yet. Set ANTHROPIC_API_KEY.')
     const docs = await getDocs(id),
       b = broker(s.broker_id)!
     if (s.stage === 'intake') {

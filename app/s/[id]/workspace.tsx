@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { copyAction, correctAction, decideAction, documentAction, messageAction } from '@/app/actions'
-import { checkSize, keepText, Note, RunAgents } from '@/app/forms'
+import { checkSize, keepText, NO_REAL_DOCS, Note, RunAgents } from '@/app/forms'
 import { day, differs, FIELD, LEVEL, LEVELS, MAX_MB, money, STATUS, STEP, time, took } from '@/lib/labels'
 import type { Fact, Source, Staff, Submission } from '@/lib/types'
 
@@ -601,6 +601,7 @@ function AddDoc({ id }: { id: string }) {
       <button className="quiet" disabled={busy}>
         {busy ? 'Adding' : 'Add document'}
       </button>
+      <p className="hint">{NO_REAL_DOCS}</p>
       <Note r={r} />
     </form>
   )

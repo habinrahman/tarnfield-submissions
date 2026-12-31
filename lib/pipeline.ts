@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import PostalMime from 'postal-mime'
 import { intake } from './agents/intake'
 import { investigate } from './agents/investigator'
@@ -52,9 +53,29 @@ export async function agentSeconds(): Promise<Record<string, number>> {
   )
   return Object.fromEntries(rows.map((r) => [r.submission_id, r.seconds]))
 }
-async function nextId() {
-  const [{ next }] = await q(`select coalesce(max(substring(id from 5)::int),0)+1 as next from submissions`)
-  return `SUB-${String(next).padStart(3, '0')}`
+/** Opens a submission under the next free number. If someone else takes that number first, it tries the next one. */
+async function open(s: {
+  message_id: string
+  received: string
+  broker_id: string
+  subject: string
+  copy_of?: string
+  copy_group?: string
+}): Promise<string> {
+  for (let attempt = 0; ; attempt++) {
+    const [{ next }] = await q(`select coalesce(max(substring(id from 5)::int),0)+1 as next from submissions`)
+    const id = `SUB-${String(next).padStart(3, '0')}`
+    try {
+      await q(
+        `insert into submissions (id, message_id, received, broker_id, subject, copy_of, copy_group)
+         values ($1,$2,$3,$4,$5,$6,$7)`,
+        [id, s.message_id, s.received, s.broker_id, s.subject, s.copy_of ?? null, s.copy_group ?? ''],
+      )
+      return id
+    } catch (e: any) {
+      if (e.constraint !== 'submissions_pkey' || attempt > 20) throw e
+    }
+  }
 }
 /** Takes one broker email, as saved from the shared inbox, and opens a submission. */
 export async function receiveEmail(raw: Uint8Array): Promise<string> {
@@ -65,16 +86,14 @@ export async function receiveEmail(raw: Uint8Array): Promise<string> {
   if (dup) return dup.id
   const known = brokers.find((b) => b.email.split('@')[1] === from.split('@')[1])
   if (!known) throw new Problem(`${from} does not belong to an appointed broker in the policy system.`)
-  const id = await nextId(),
-    sent = new Date(mail.date ?? Date.now()),
+  const sent = new Date(mail.date ?? Date.now()),
     received = (Number.isNaN(sent.getTime()) ? new Date() : sent).toISOString() // now, if the date is unreadable
-  await q('insert into submissions (id, message_id, received, broker_id, subject) values ($1,$2,$3,$4,$5)', [
-    id,
-    mail.messageId,
+  const id = await open({
+    message_id: mail.messageId,
     received,
-    known.id,
-    mail.subject ?? '',
-  ])
+    broker_id: known.id,
+    subject: mail.subject ?? '',
+  })
   const files = [await addFile(id, 'covering-note.txt', new TextEncoder().encode(mail.text ?? ''))],
     skipped: string[] = []
   for (const a of mail.attachments) {
@@ -109,18 +128,21 @@ export async function addCopy(id: string, by: string): Promise<{ id: string; ids
   if (!original.data.rules)
     throw new Problem('The agents have not read this one yet. Start them here instead.')
   const set = [original, ...(await duplicatesOf(original))].sort((a, b) => a.id.localeCompare(b.id))
-  const group = await nextId(),
+  const group = randomUUID(),
     ids: string[] = []
   let opened = ''
   for (const o of set) {
-    const copy = await nextId()
     const [arrived] = await q(`select payload from events where submission_id=$1 and kind='received'`, [o.id])
     const { files, ...email } = JSON.parse(arrived.payload)
-    await q(
-      `insert into submissions (id, message_id, received, broker_id, subject, copy_of, copy_group)
-       values ($1,$2,$3,$4,$5,$6,$7)`,
-      [copy, `${o.id} copied as ${copy}`, o.received, o.broker_id, o.subject, o.id, group],
-    )
+    const { received, broker_id, subject } = o
+    const copy = await open({
+      message_id: `${o.id} copied in ${group}`,
+      received,
+      broker_id,
+      subject,
+      copy_of: o.id,
+      copy_group: group,
+    })
     // The first file under each name is the one that came with the email.
     await q(
       `insert into files (submission_id, name, sha256, bytes, read)

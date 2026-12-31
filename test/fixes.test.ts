@@ -601,3 +601,17 @@ test('an email with an unreadable date is received now', async () => {
   const id = await receiveEmail(email('bad-date', [], 'sometime last week'))
   assert.ok(Date.now() - Date.parse((await get(id)).received) < 60_000)
 })
+
+test('people adding emails or copies at the same moment each get their own number and group', async () => {
+  const ids = await Promise.all(['a', 'b', 'c', 'd'].map((id) => receiveEmail(email(id, []))))
+  assert.equal(new Set(ids).size, 4)
+
+  await play('SUB-001')
+  const copies = await Promise.all([
+    copySample('SUB-001', as('UW-1')),
+    copySample('SUB-001', as('UW-2')),
+    copySample('SUB-001', as('CUO')),
+  ])
+  const groups = await Promise.all(copies.map(async (c) => (await get(c.id)).copy_group))
+  assert.equal(new Set(groups).size, 3)
+})

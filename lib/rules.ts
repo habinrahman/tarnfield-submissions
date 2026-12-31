@@ -80,8 +80,13 @@ export function evaluate(d: Data, ctx: Context): Rules {
       'C3',
       `Claims history was valued ${age} days before we received it. The limit is ${rule('C3').max_days_before_receipt}.`,
     )
-  const gaps = locs.filter((l) => l.year_built === null || !l.construction || !l.sprinklered)
-  if (gaps.length) hit('C4', `Year built, construction or sprinkler details are blank in ${rows(gaps)}.`)
+  // Names exactly what is blank, so the message to the broker asks for nothing we already have.
+  const blank = [
+    { what: 'Year built is', where: locs.filter((l) => l.year_built === null) },
+    { what: 'Construction is', where: locs.filter((l) => !l.construction) },
+    { what: 'Sprinkler details are', where: locs.filter((l) => !l.sprinklered) },
+  ].filter((x) => x.where.length)
+  if (blank.length) hit('C4', blank.map((x) => `${x.what} blank in ${rows(x.where)}.`).join(' '))
   const unsprinklered = locs.filter((l) => /^no?$/i.test(l.sprinklered ?? ''))
   if (fact('all_sprinklered') === 'yes' && unsprinklered.length)
     hit(

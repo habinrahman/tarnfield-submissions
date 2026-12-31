@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { checkQuote } from '../read-files'
+import { checkQuote, notFound } from '../read-files'
 import type { Data, Doc, Finding, Message } from '../types'
 import { Fix, runAgent, type Client } from './loop'
 
@@ -9,7 +9,7 @@ How to work
 - Decide which lookups are worth making for this submission. Search the policy system for this business by FEIN and by name. Check hazard data for the locations that matter most by value. On a long schedule, use query_schedule to look for outliers rather than reading everything.
 - Compare the documents with each other: the covering note, the application, the claims history and the schedule. Look for totals that disagree, locations or states left out, and claims played down.
 - The claims history is issued by the insurer, so it beats the application on losses. The rows of the schedule beat any stated total.
-- Do not repeat a rule result as a finding unless you add something to it. A clean submission can have no findings. Do not invent concerns.
+- Do not repeat a rule result, or anything in already_found_by_code, as a finding unless you add something to it. A clean submission can have no findings. Do not invent concerns.
 
 Findings
 - severity is "blocker" if nobody could sensibly decide until it is settled, "important" if it could change the decision, and "note" otherwise.
@@ -19,8 +19,9 @@ Findings
 
 Message to the broker
 - Write one if a rule with the outcome "clarify" applies or a finding needs the broker. Otherwise use null.
-- Ask for everything in one message, as a short numbered list, politely and in plain words. Say when the effective date makes it urgent. Address the contact by first name and sign off as "Tarnfield submissions team".
-- Never mention another broker, another submission of the same business, our internal rules, a past decision or a likely outcome. If the same business may have come from more than one broker, ask only for a signed broker of record letter and for confirmation of the values.
+- Every request must come from a rule with the outcome "clarify", from a finding you marked needs_broker, or from an item in already_found_by_code marked needs_broker. First check that the submission does not already hold the answer, then ask only for the exact detail that is blank or in doubt.
+- Ask for everything in one message, as a short numbered list, politely and in plain words. Copy names, dates and amounts exactly. Say when the effective date makes it urgent. Address the contact by first name and sign off as "Tarnfield submissions team".
+- Never mention or hint at another broker, another submission of the same business, our internal rules, a past decision or a likely outcome. If the same business may have come from more than one broker, ask only for a signed broker of record letter and for confirmation of the values.
 - A person will check and approve it before it goes anywhere.`
 
 type Lookups = {
@@ -60,8 +61,12 @@ export async function investigate(
       largest_locations: big.slice(0, 12),
     },
     rule_results: d.rules,
+    already_found_by_code: d.findings
+      .filter((f) => f.found_by === 'check')
+      .map(({ title, detail, needs_broker }) => ({ title, detail, needs_broker })),
     very_small_print: docs.flatMap((x) => x.read.tiny.map((text) => ({ file: x.name, text }))),
   }
+  const note = docs.find((x) => x.read.kind === 'text')
   const mustAsk = d.rules!.hits.some((h) => h.outcome === 'clarify')
 
   const trace = await runAgent({
@@ -71,7 +76,7 @@ export async function investigate(
     content: [
       {
         type: 'text',
-        text: `<submission>\n${JSON.stringify(brief, null, 1)}\n</submission>\n<covering_note>\n${docs.find((x) => x.read.kind === 'text')?.read.text ?? ''}\n</covering_note>\nInvestigate this submission.`,
+        text: `<submission>\n${JSON.stringify(brief, null, 1)}\n</submission>\n<document name="${note?.name}">\n${note?.read.text ?? ''}\n</document>\nThe files are: ${docs.map((x) => x.name).join(', ')}. Investigate this submission.`,
       },
     ],
     tools: {
@@ -138,7 +143,10 @@ export async function investigate(
           broker_message: z.object({ subject: z.string(), body: z.string() }).nullable(),
         }),
         run: async ({ findings, broker_message }) => {
+          // The model sometimes types \n as text instead of starting a new line.
+          if (broker_message) broker_message.body = broker_message.body.replaceAll('\\n', '\n')
           const problems: string[] = [],
+            names = [...docs.map((x) => x.name), 'policy system', 'hazard data'],
             flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
           if (!searched) problems.push('Search the policy system before you finish.')
           const kept = findings.map((f: any, i: number) => ({
@@ -153,7 +161,9 @@ export async function investigate(
                   : 'not_found'
                 : checkQuote(docs, s.file, s.quote)
               if (check === 'not_found')
-                problems.push(`"${f.title}": the quote is not in ${s.file}. Copy it exactly.`)
+                problems.push(
+                  `"${f.title}": ${lookup ? `the quote is not in the ${s.file} results. Copy it exactly from what the tool returned.` : notFound(names, s.file)}`,
+                )
               return { ...s, check }
             }),
           }))
@@ -162,7 +172,7 @@ export async function investigate(
           const leak = broker_message && (await ctx.leakIn(broker_message))
           if (leak)
             problems.push(
-              `The message mentions "${leak}". Remove anything about other brokers or submissions.`,
+              `The message mentions "${leak}". Remove anything about other brokers, other submissions or past decisions.`,
             )
           if (problems.length) throw new Fix(problems.join('\n'))
           out.findings = kept

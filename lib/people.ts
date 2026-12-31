@@ -142,7 +142,7 @@ export async function approveMessage(id: string, u: Staff, m: Message) {
     const leak = await leakIn(s, m)
     if (leak)
       throw new Problem(
-        `The message mentions "${leak}". Take out anything about other brokers or submissions, then approve it.`,
+        `The message mentions "${leak}". Take out anything about other brokers, other submissions or past decisions, then approve it.`,
       )
     const draft = s.data.message
     s.data.message = m

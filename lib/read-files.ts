@@ -53,6 +53,11 @@ export async function readFile(name: string, bytes: Uint8Array): Promise<FileTex
 }
 
 export const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+/** What to tell an agent whose quote was not found: a wrong file name and a wrong quote need different fixes. */
+export const notFound = (names: string[], file: string) =>
+  names.includes(file)
+    ? `the quote is not in ${file}. Copy it exactly.`
+    : `there is no file called "${file}". Use one of: ${names.join(', ')}.`
 /** Confirms that a quoted passage really is in the document it is credited to. */
 export function checkQuote(
   files: { name: string; read: FileText }[],

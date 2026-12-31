@@ -12,6 +12,10 @@ The four next steps
 - "refer": the guide requires higher authority, or it is an exception worth a senior look.
 - "clarify": the broker must answer something before anyone can sensibly decide.
 
+How to choose
+- Start from the outcomes in rule_results. If one says "decline", that comes first, then "clarify", then "refer".
+- When the rules ask for a referral, recommend "refer" even if you lean towards declining. An exception is for the senior person to decide. Say in the summary which way the evidence points.
+
 How to write it
 - summary: at most two sentences, the main reason first, in plain words an underwriter would use.
 - Give the real case on both sides. "for" supports your recommendation. "against" is what would make a good underwriter disagree. Never leave "against" empty.

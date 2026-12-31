@@ -631,3 +631,78 @@ test('an upload that fails halfway leaves nothing behind, and works when tried a
   assert.equal(n, 3)
   assert.equal((await history(id)).events[0].kind, 'received')
 })
+
+test('a message cannot hint at another broker or a past decision, even without a name', async () => {
+  await play('SUB-002')
+  const send = (body: string) => approveMessage('SUB-002', as('UA-1'), { subject: 'Two items', body })
+  for (const hint of [
+    'We have received submissions for this insured from more than one broker.',
+    'Another broker sent us the same account.',
+    'This looks like a duplicate submission.',
+    'Our records indicate a previous declination for this risk.',
+    'We previously declined this business.',
+    'It was declined by Tarnfield in 2024.',
+  ])
+    await assert.rejects(send(hint), /The message mentions/, hint)
+  // Ordinary requests must still go through.
+  await send('Please send a signed broker of record letter, and tell us if any insurer has declined cover.')
+  assert.equal((await get('SUB-002')).status, 'waiting_broker')
+})
+
+test('line breaks the agent typed out as text become real line breaks', async () => {
+  await runNext('SUB-002', scripted(await intakeScript('SUB-002')))
+  const message = { subject: 'Two items', body: 'Hello Renata,\\n\\nPlease send two items.' }
+  await runNext(
+    'SUB-002',
+    scripted([
+      [['search_policy_system', { fein: null, name: 'Brightwater' }]],
+      [['submit_findings', { findings: [], broker_message: message }]],
+    ]),
+  )
+  assert.equal((await get('SUB-002')).data.message!.body, 'Hello Renata,\n\nPlease send two items.')
+})
+
+test('code finds that two brokers gave different values, and links the other file', async () => {
+  await playHotels()
+  for (const [id, other] of [
+    ['SUB-005', 'SUB-006'],
+    ['SUB-006', 'SUB-005'],
+  ]) {
+    const found = (await get(id)).data.findings.find(
+      (f) => f.title === 'The two brokers gave different values',
+    )!
+    assert.equal(found.found_by, 'check')
+    assert.equal(found.see, other)
+    assert.match(found.detail, /\$31,200,000/)
+    assert.match(found.detail, /\$28,700,000/)
+  }
+  await play('SUB-001')
+  assert.equal((await get('SUB-001')).data.findings.length, 0)
+})
+
+test('missing schedule details are named exactly, so nobody asks for more than is blank', async () => {
+  await play('SUB-002')
+  const { why } = (await get('SUB-002')).data.rules!.hits.find((h) => h.id === 'C4')!
+  assert.equal(why, 'Year built is blank in rows 5, 6 of the schedule.')
+})
+
+test('an agent that names a file that does not exist is told which files there are', async () => {
+  await runNext('SUB-002', scripted(await intakeScript('SUB-002')))
+  const wrong = {
+    title: 'Something',
+    detail: 'Something.',
+    severity: 'note',
+    needs_broker: false,
+    sources: [{ file: 'covering_note', quote: 'Renata' }],
+  }
+  const agent = scripted([
+    [['search_policy_system', { fein: null, name: 'Brightwater' }]],
+    [['submit_findings', { findings: [wrong], broker_message: null }]],
+  ])
+  await assert.rejects(runNext('SUB-002', agent))
+  assert.match(JSON.stringify(agent.sent[0].messages), /<document name=..covering-note.txt/)
+  assert.match(
+    JSON.stringify(agent.sent[2].messages.at(-1)),
+    /no file called ..covering_note.*covering-note\.txt/,
+  )
+})

@@ -196,7 +196,7 @@ function keepCorrections(before: Fact[], after: Fact[], isNew: (file: string) =>
   })
 }
 /** Problems that arithmetic or the file itself proves, so no agent is needed to find them. */
-function checks(d: Data, docs: Doc[], earlier?: Submission): Finding[] {
+function checks(d: Data, docs: Doc[], twins: Submission[], earlier?: Submission): Finding[] {
   const out: Omit<Finding, 'id'>[] = [],
     { schedule: s, losses: l } = d
   if (s?.stated_total && s.stated_total !== s.total)
@@ -248,6 +248,17 @@ function checks(d: Data, docs: Doc[], earlier?: Submission): Finding[] {
         found_by: 'check',
         sources: [{ file: f.name, quote: t.slice(0, 300), check: 'matched' }],
       })
+  for (const t of twins)
+    if (s && t.data.schedule && t.data.schedule.total !== s.total)
+      out.push({
+        title: 'The two brokers gave different values',
+        detail: `This file totals ${money(s.total)}. ${t.id}, from ${broker(t.broker_id)?.name}, totals ${money(t.data.schedule.total)}. The insured has to confirm which is right.`,
+        severity: 'important',
+        needs_broker: true,
+        found_by: 'check',
+        sources: [],
+        see: t.id,
+      })
   return out.map((f, i) => ({ ...f, id: `K${i + 1}` }))
 }
 /** Re-runs the rules in code. If the results move, it returns true and the recommendation is marked out of date. */
@@ -268,7 +279,7 @@ export async function refreshRules(s: Submission, because: string): Promise<bool
     })),
   })
   s.data.findings = [
-    ...checks(s.data, await getDocs(s.id), first),
+    ...checks(s.data, await getDocs(s.id), twins, first),
     ...s.data.findings.filter((f) => f.found_by === 'agent'),
   ]
   const sig = (r?: Data['rules']) =>
@@ -285,8 +296,17 @@ export async function refreshRules(s: Submission, because: string): Promise<bool
   return moved
 }
 
+/** Words that give away another broker, another submission or a past decision without naming anyone. */
+const HINTS = [
+  /\b(another|other|second|different|competing|multiple|several|both|two|more than one) (brokers?|brokerages?|submissions?)\b/,
+  /\b(duplicate|earlier|previous|prior) submissions?\b/,
+  /\b(earlier|previous|prior|past|previously) (declin\w+|refus\w+|reject\w+|decisions?)\b/,
+  /\bdeclination\b/,
+  /\b(we|tarnfield) (have |had |has )?(already |also |previously )?(declined|refused|rejected)\b/,
+  /\b(declined|refused|rejected) by (us|tarnfield)\b/,
+]
 /**
- * Finds anything in a broker message that gives away another broker or another submission.
+ * Finds anything in a broker message that gives away another broker, another submission or a past decision.
  * Used on the agent's draft and again on what a person approves.
  */
 export async function leakIn(s: Submission, m: Message): Promise<string | undefined> {
@@ -312,7 +332,8 @@ export async function leakIn(s: Submission, m: Message): Promise<string | undefi
     ...(await duplicatesOf(s)).map((t) => String(factOf(t.data, 'insured'))),
     ...(said.match(/sub \d+/g) ?? []).map((x) => x.replace(' ', '-').toUpperCase()).filter((x) => x !== s.id),
   ]
-  return secret.find((x) => said.includes(words(x)) && !fine.includes(words(x)))
+  const named = secret.find((x) => said.includes(words(x)) && !fine.includes(words(x)))
+  return named ?? HINTS.map((x) => said.match(x)?.[0]).find((x) => x)
 }
 
 const COULD_NOT_FINISH =

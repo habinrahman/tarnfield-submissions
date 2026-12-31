@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { checkQuote } from '../read-files'
+import { checkQuote, notFound } from '../read-files'
 import { FIELD, isDate } from '../labels'
 import type { Data, Doc, Location } from '../types'
 import { Fix, runAgent, type Block, type Client } from './loop'
@@ -105,7 +105,10 @@ export async function intake(docs: (Doc & { bytes: Uint8Array })[], client?: Cli
         }),
         run: (m) => {
           const sheet = docs.find((d) => d.name === m.file)?.read.sheets?.find((s) => s.name === m.sheet)
-          if (!sheet) throw new Fix('No sheet with that file and sheet name.')
+          if (!sheet) {
+            const have = docs.flatMap((d) => d.read.sheets?.map((s) => `"${s.name}" in ${d.name}`) ?? [])
+            throw new Fix(`No sheet with that file and sheet name. There is: ${have.join(', ') || 'none'}.`)
+          }
           if (m.last_row > sheet.rows.length || m.last_row < m.first_row)
             throw new Fix(`The sheet has ${sheet.rows.length} rows.`)
           const text = (r: any[], c: string | null) => {
@@ -219,6 +222,7 @@ export async function intake(docs: (Doc & { bytes: Uint8Array })[], client?: Cli
         }),
         run: ({ facts }) => {
           const problems: string[] = [],
+            names = docs.map((d) => d.name),
             seen = new Set<string>()
           const kept = facts.map((f: any, i: number) => {
             if (seen.has(f.field)) problems.push(`${f.field}: given twice.`)
@@ -234,8 +238,7 @@ export async function intake(docs: (Doc & { bytes: Uint8Array })[], client?: Cli
             if (f.field === 'effective_date' && !isDate(String(value)))
               problems.push('effective_date: must be a real date as YYYY-MM-DD.')
             const check = checkQuote(docs, f.file ?? '', f.quote ?? '')
-            if (check === 'not_found')
-              problems.push(`${f.field}: the quote is not in ${f.file ?? 'the file'}. Copy it exactly.`)
+            if (check === 'not_found') problems.push(`${f.field}: ${notFound(names, f.file ?? '')}`)
             if (
               NUMERIC.includes(f.field) &&
               value !== 0 &&

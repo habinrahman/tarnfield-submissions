@@ -1,6 +1,6 @@
 import seed from '../sample-data/stand-ins/policy-system.json'
 import hazards from '../sample-data/stand-ins/hazard-lookup.json'
-import { q } from './db'
+import { json, q } from './db'
 import type { Staff } from './types'
 
 /** Stand-in for Tarnfield's policy system. It only creates and reads records, because Dana could not confirm updates. */
@@ -62,7 +62,7 @@ export type NewRecord = PastRecord & {
 export async function createRecord(record: NewRecord, group: string): Promise<number> {
   const [{ id }] = await q(
     'insert into policy_records (created_at, record, copy_group) values ($1,$2,$3) returning id',
-    [new Date().toISOString(), JSON.stringify(record), group],
+    [new Date().toISOString(), json(record), group],
   )
   return id
 }

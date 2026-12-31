@@ -615,3 +615,19 @@ test('people adding emails or copies at the same moment each get their own numbe
   const groups = await Promise.all(copies.map(async (c) => (await get(c.id)).copy_group))
   assert.equal(new Set(groups).size, 3)
 })
+
+test('an upload that fails halfway leaves nothing behind, and works when tried again', async () => {
+  const sent = email('halfway', [
+    ['first.txt', 'First'],
+    ['second.txt', 'Second'],
+  ])
+  await q(`alter table files add constraint stop_here check (name <> 'second.txt')`)
+  await assert.rejects(receiveEmail(sent), /stop_here/)
+  await q('alter table files drop constraint stop_here')
+  assert.equal((await q('select 1 from submissions')).length, 9) // only the samples
+
+  const id = await receiveEmail(sent)
+  const [{ n }] = await q('select count(*)::int as n from files where submission_id=$1', [id])
+  assert.equal(n, 3)
+  assert.equal((await history(id)).events[0].kind, 'received')
+})

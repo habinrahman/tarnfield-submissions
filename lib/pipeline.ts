@@ -94,26 +94,33 @@ export async function receiveEmail(raw: Uint8Array): Promise<string> {
     broker_id: known.id,
     subject: mail.subject ?? '',
   })
-  const files = [await addFile(id, 'covering-note.txt', new TextEncoder().encode(mail.text ?? ''))],
-    skipped: string[] = []
-  for (const a of mail.attachments) {
-    const given = (a.filename ?? 'attachment').replace(/[^\w. -]/g, '_')
-    let name = given
-    for (let n = 2; files.some((f) => f.name === name); n++) name = `${n}-${given}` // or it would replace the first
-    try {
-      files.push(await addFile(id, name, new Uint8Array(a.content as ArrayBuffer)))
-    } catch (e) {
-      if (e instanceof Problem) skipped.push(e.message)
-      else throw e
+  try {
+    const files = [await addFile(id, 'covering-note.txt', new TextEncoder().encode(mail.text ?? ''))],
+      skipped: string[] = []
+    for (const a of mail.attachments) {
+      const given = (a.filename ?? 'attachment').replace(/[^\w. -]/g, '_')
+      let name = given
+      for (let n = 2; files.some((f) => f.name === name); n++) name = `${n}-${given}` // or it would replace the first
+      try {
+        files.push(await addFile(id, name, new Uint8Array(a.content as ArrayBuffer)))
+      } catch (e) {
+        if (e instanceof Problem) skipped.push(e.message)
+        else throw e
+      }
     }
+    await log(id, `${known.contact}, ${known.name}`, 'received', {
+      subject: mail.subject,
+      sent: received,
+      files,
+      skipped,
+    })
+    return id
+  } catch (e) {
+    // Leave nothing half-made, or sending the email again would open a file with documents missing.
+    await q('delete from files where submission_id=$1', [id])
+    await q('delete from submissions where id=$1', [id])
+    throw e
   }
-  await log(id, `${known.contact}, ${known.name}`, 'received', {
-    subject: mail.subject,
-    sent: received,
-    files,
-    skipped,
-  })
-  return id
 }
 
 /**

@@ -72,7 +72,7 @@ The final decision also creates one record in the policy system, with the detail
 
 **Not measured yet.** The agents have not run on the real Gemini API. `npm run score` compares them with the answer key: 14 details per file, the rules, the authority and the next step. The worst mistake it counts is a quote recommended on a file that should not be quoted. The result will go here, including what they get wrong.
 
-The code around the agents has 59 automated tests and passed a browser run through the whole app. Both use hand-written agent answers, so they say nothing about how well the agents read.
+The code around the agents has 60 automated tests and passed a browser run through the whole app. Both use hand-written agent answers, so they say nothing about how well the agents read.
 
 ## Assumptions
 

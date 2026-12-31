@@ -528,3 +528,12 @@ test('a message approved as drafted is not recorded as edited, whatever line end
   assert.equal(payload.edited, false)
   assert.equal(payload.body, body)
 })
+
+test('a corrected number must be a real number, not blank or negative', async () => {
+  await play('SUB-001')
+  const { id } = await fact('SUB-001', 'employees')
+  for (const bad of ['   ', '-5', '0x10', '$', '1e3'])
+    await assert.rejects(correctFact('SUB-001', as('UA-1'), id, bad, 'Broker phoned'), /Enter a number/, bad)
+  await correctFact('SUB-001', as('UA-1'), id, ' 1,250 ', 'Broker phoned')
+  assert.equal((await fact('SUB-001', 'employees')).value, 1250)
+})

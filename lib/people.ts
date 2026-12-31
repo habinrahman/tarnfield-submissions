@@ -164,8 +164,9 @@ export async function correctFact(id: string, u: Staff, factId: string, raw: str
     if (!f) throw new Problem('That detail does not exist.')
     if (s.stage === 'intake') throw new Problem('Wait for the intake agent to finish.')
     const numeric = ['revenue', 'employees', 'losses_claimed'].includes(f.field),
-      value = numeric ? Number(raw.replace(/[$,\s]/g, '')) : raw.trim()
-    if (value === '' || (numeric && !Number.isFinite(value)))
+      typed = numeric ? raw.replace(/[$,\s]/g, '') : raw.trim(),
+      value = numeric ? Number(typed) : typed
+    if (numeric ? !/^\d+(\.\d+)?$/.test(typed) : !typed)
       throw new Problem(numeric ? 'Enter a number.' : 'Enter a value.')
     if (f.field === 'effective_date' && !isDate(String(value)))
       throw new Problem('Enter a real date as YYYY-MM-DD, for example 2027-02-15.')

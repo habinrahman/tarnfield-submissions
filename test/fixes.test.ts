@@ -12,7 +12,7 @@ const { evaluate } = await import('../lib/rules')
 const { history, log, q } = await import('../lib/db')
 const { differs, took, tooBig } = await import('../lib/labels')
 const { broker, brokers, staff } = await import('../lib/policy-system')
-const { intakeScript, play } = await import('./fixtures')
+const { CASES, intakeScript, play } = await import('./fixtures')
 const { scripted } = await import('./scripted')
 
 const dir = 'sample-data/submissions/',
@@ -731,4 +731,29 @@ test("an answer that repeats the agent's own instructions is sent back", async (
   await runNext('SUB-002', agent)
   assert.match(JSON.stringify(agent.sent[2].messages.at(-1)), /repeats your own instructions/)
   assert.equal((await get('SUB-002')).data.findings.at(-1)!.detail, 'Declined after two fires.')
+})
+
+test('the agent cannot suggest declining a file the rules refer, even with blockers', async () => {
+  const c = CASES['SUB-003']
+  await runNext('SUB-003', scripted(await intakeScript('SUB-003')))
+  const { value } = await fact('SUB-003', 'fein')
+  await runNext(
+    'SUB-003',
+    scripted([
+      [['search_policy_system', { fein: value, name: null }]],
+      [
+        [
+          'submit_findings',
+          { findings: c.findings.map((f) => ({ ...f, severity: 'blocker' })), broker_message: null },
+        ],
+      ],
+    ]),
+  )
+  const agent = scripted([
+    [['submit_recommendation', { ...c.rec, step: 'decline' }]],
+    [['submit_recommendation', c.rec]],
+  ])
+  await runNext('SUB-003', agent)
+  assert.match(JSON.stringify(agent.sent[1].messages.at(-1)), /do not allow .*decline.*refer, clarify/)
+  assert.equal((await get('SUB-003')).data.recommendation!.step, 'refer')
 })

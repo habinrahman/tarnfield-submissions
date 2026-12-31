@@ -51,7 +51,7 @@ The agents use Google Gemini (`gemini-3.5-flash-lite`, set by `AGENT_MODEL`) and
 ### What stops a wrong answer
 
 - **Quotes are checked.** If code cannot find a quote in the document, the agent is sent back.
-- **Rules are not AI.** The agent can be more careful than the rules, never less.
+- **Rules are not AI.** The agent can be more careful than the rules, never less. If the rules ask for a referral, it cannot suggest declining, because that is for the senior person to decide.
 - **Agents cannot act.** They have no tool to decide, send a message or write to the policy system.
 - **Instructions inside documents are treated as evidence.** The agents are told to report them, not follow them. Code also flags text too small to read.
 - **Broker messages cannot name another broker or submission.** Code checks the agent's draft for names and common hints, and again what a person approves.

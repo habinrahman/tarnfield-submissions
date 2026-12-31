@@ -113,7 +113,7 @@ export function evaluate(d: Data, ctx: Context): Rules {
 export function allowedSteps(rules: Rules, blockers: boolean): Step[] {
   const has = (o: Step) => rules.hits.some((h) => h.outcome === o)
   if (has('decline')) return ['decline', 'refer']
+  if (has('refer')) return ['refer', 'clarify'] // an exception: whether to decline it is for the senior person
   if (has('clarify') || blockers) return ['clarify', 'refer', 'decline']
-  if (has('refer')) return ['refer', 'clarify', 'decline']
   return ['quote', 'clarify', 'refer', 'decline']
 }

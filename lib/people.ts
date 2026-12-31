@@ -135,6 +135,7 @@ function policyRecord(s: Submission, u: Staff, choice: string, reason: string): 
 export async function approveMessage(id: string, u: Staff, m: Message) {
   if (u.role === 'compliance') throw new Problem('Compliance can read the record but not act on it.')
   if (!m.subject.trim() || !m.body.trim()) throw new Problem('The message needs a subject and some text.')
+  m = { subject: m.subject, body: m.body.replaceAll('\r\n', '\n') } // browsers change line endings when they send text
   await change(id, async (s, holder) => {
     if (s.stage !== 'done' || s.data.stale)
       throw new Problem('Run the agents first, so the message matches the current details.')

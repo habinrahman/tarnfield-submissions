@@ -519,3 +519,12 @@ test('an underwriter who quotes when the agent said refer is shown as differing,
   await decide(id, as('UW-2'), 'quote', why)
   assert.equal((await decision(id)).differs_from_recommendation, false)
 })
+
+test('a message approved as drafted is not recorded as edited, whatever line endings the browser sends', async () => {
+  await play('SUB-002')
+  const { subject, body } = (await get('SUB-002')).data.message!
+  await approveMessage('SUB-002', as('UA-1'), { subject, body: body.replaceAll('\n', '\r\n') })
+  const { payload } = (await history('SUB-002')).events.at(-1)!
+  assert.equal(payload.edited, false)
+  assert.equal(payload.body, body)
+})

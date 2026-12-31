@@ -39,7 +39,17 @@ export type Trace = {
 /** Thrown by a tool to send the agent back to fix its answer. */
 export class Fix extends Error {}
 
-export const MODEL = process.env.AGENT_MODEL || 'gemini-3.8-flash'
+export const MODEL = process.env.AGENT_MODEL || 'gemini-3.5-flash-lite'
+
+/** Finds eight words in a row that an answer shares with the agent's own instructions. People would see them on screen. */
+function repeated(instructions: string, answer: unknown): string | undefined {
+  const words = (x: string) => x.toLowerCase().match(/[a-z0-9]+/g) ?? [],
+    own = ` ${words(instructions).join(' ')} `,
+    said = words(JSON.stringify(answer))
+  return said
+    .map((_, i) => said.slice(i, i + 8).join(' '))
+    .find((run, i) => i + 8 <= said.length && own.includes(` ${run} `))
+}
 
 /**
  * One agent: a model, a prompt and a set of tools. The model chooses which tools to call and when.
@@ -95,6 +105,11 @@ export async function runAgent(a: {
         if (!tool) throw new Fix(`There is no tool called ${block.name}.`)
         const input = tool.input.safeParse(block.input)
         if (!input.success) throw new Fix(z.prettifyError(input.error))
+        const copied = block.name === a.finish && repeated(a.system, input.data)
+        if (copied)
+          throw new Fix(
+            `Your answer repeats your own instructions ("${copied}"). Write only what a person should read.`,
+          )
         result = JSON.stringify(await tool.run(input.data)) ?? 'ok'
         if (block.name === a.finish) finished = true
       } catch (e) {

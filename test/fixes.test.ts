@@ -706,3 +706,29 @@ test('an agent that names a file that does not exist is told which files there a
     /no file called ..covering_note.*covering-note\.txt/,
   )
 })
+
+test("an answer that repeats the agent's own instructions is sent back", async () => {
+  await runNext('SUB-002', scripted(await intakeScript('SUB-002')))
+  const finding = (detail: string) => ({
+    title: 'Earlier decline',
+    detail,
+    severity: 'note',
+    needs_broker: false,
+    sources: [{ file: 'covering-note.txt', quote: 'Renata' }],
+  })
+  const message = { subject: 'Two items', body: 'Please send the two missing years.' }
+  const submit = (detail: string): [string, unknown][] => [
+    ['submit_findings', { findings: [finding(detail)], broker_message: message }],
+  ]
+  // What the model really wrote on 31 December 2026.
+  const leaked =
+    "Declined due to 'Do not repeat a rule result, or anything in already_found_by_code, as a finding unless you add something to it.' Wait, rule result says two fires."
+  const agent = scripted([
+    [['search_policy_system', { fein: null, name: 'Brightwater' }]],
+    submit(leaked),
+    submit('Declined after two fires.'),
+  ])
+  await runNext('SUB-002', agent)
+  assert.match(JSON.stringify(agent.sent[2].messages.at(-1)), /repeats your own instructions/)
+  assert.equal((await get('SUB-002')).data.findings.at(-1)!.detail, 'Declined after two fires.')
+})

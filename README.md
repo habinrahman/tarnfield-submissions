@@ -172,9 +172,9 @@ With no `DATABASE_URL`, the app uses a local database in `.data`. Only one proce
 
 1. Create a Postgres database (Neon, for example) and copy its pooled connection string.
 2. Import the repo into Vercel. Set `GEMINI_API_KEY`, `DATABASE_URL`, `AGENT_MODEL` and `DAILY_AGENT_STEPS`. Use a key with billing on: on 31 December 2026 the free tier allowed 20 requests a day for `gemini-3.8-flash`, too few for the nine sample files, and 15 a minute for `gemini-3.5-flash-lite`.
-3. Put the same `DATABASE_URL` in `.env.local`, then run `npm run seed`, `npm run agents` and `npm run score`.
+3. Put the same `DATABASE_URL` in a file called `.env.live`, not in `.env.local`, so local work cannot change the live data. Then run `npm run live scripts/seed.ts`, `npm run live scripts/run-agents.ts` and `npm run live scripts/score.ts`.
 4. All three agents share five minutes per start (`maxDuration` in the code, `RUN_LIMIT` in `lib/agents/gemini.ts`). Check that your host allows it.
-5. To start again: `npm run seed -- --reset`, then `npm run agents`.
+5. To start again: `npm run live scripts/seed.ts -- --reset`, then `npm run live scripts/run-agents.ts`.
 
 ### Where things are
 

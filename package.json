@@ -9,6 +9,7 @@
     "test": "node --import tsx --test test/*.test.ts",
     "seed": "node --env-file-if-exists=.env.local --import tsx scripts/seed.ts",
     "agents": "node --env-file-if-exists=.env.local --import tsx scripts/run-agents.ts",
+    "live": "node --env-file=.env.local --env-file=.env.live --import tsx",
     "score": "node --env-file-if-exists=.env.local --import tsx scripts/score.ts"
   },
   "dependencies": {

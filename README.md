@@ -54,7 +54,7 @@ The agents use Google Gemini (`gemini-3.5-flash-lite`, set by `AGENT_MODEL`) and
 - **Rules are not AI.** The agent can be more careful than the rules, never less. If the rules ask for a referral, it cannot suggest declining, because that is for the senior person to decide.
 - **Agents cannot act.** They have no tool to decide, send a message or write to the policy system.
 - **Instructions inside documents are treated as evidence.** The agents are told to report them, not follow them. Code also flags text too small to read.
-- **Broker messages cannot name another broker or submission.** Code checks the agent's draft for names and common hints, and again what a person approves.
+- **Broker messages cannot name another broker or submission, or give the other broker's total.** Code checks the agent's draft for names, that total and common hints, and again what a person approves.
 - **Corrections stick.** A correction blocks the decision until the agents have looked again, and it survives a new reading. If a new document disagrees, a person is asked to check.
 - **Two brokers cannot both be quoted.** A person must confirm the signed broker of record letter, and only one file can be quoted.
 - **One at a time.** Nobody can change a file while the agents are working on it. If the server stops partway, finished steps are kept and anyone can carry on.
@@ -70,9 +70,9 @@ The final decision also creates one record in the policy system, with the detail
 
 ## How well the agents do
 
-We ran the real agents on all nine sample files four times on 31 December 2026, with `gemini-3.5-flash-lite`. `npm run score` compares each run with an answer key. We made changes after each of the first three runs, so run 4 is the current version.
+We ran the real agents on all nine sample files four times on 31 December 2026, with `gemini-3.5-flash-lite`. `npm run score` compares each run with an answer key. We made changes after each of the first three runs, and one more after run 4, described below the table.
 
-| | Run 1 | Run 2 | Run 3 | Run 4 (current) |
+| | Run 1 | Run 2 | Run 3 | Run 4 |
 |---|---|---|---|---|
 | Quotes recommended that should not be | 0 | 0 | 0 | 0 |
 | Right next step, of 9 files | 8 | 9 | 8 | 8 |
@@ -83,16 +83,18 @@ We ran the real agents on all nine sample files four times on 31 December 2026, 
 
 In run 4 the agents took 8 to 115 seconds a file, including waits when Gemini was busy or its free limit was reached. At Google's paid price that is about 2 cents a file.
 
+**Checked after run 4:** in that run, the draft for SUB-005 gave away the total the other broker had sent. Code now blocks this. We then ran only SUB-005 and SUB-006 again. On SUB-005 the agent tried to give the figure twice more, and code sent it back both times. Neither final message has it. Both next steps were right. The table does not include this rerun.
+
 What they still get wrong:
 
-- **A broker message can give away the other broker's figure.** In run 4, the draft for SUB-005 quoted both totals, and one of them came from the other broker. Code checks for names and common hints, not figures. Until it does, the assistant who approves the message has to catch this.
+- **Broker messages need a careful read.** One can still hint at the other broker without naming them: SUB-006's says "differing figures have been submitted". SUB-005's does not always ask for the signed broker of record letter.
 - **The next step can change between runs.** In run 4 the agent referred SUB-001, a clean file, because of three claims that break no rule. The first three runs said quote. SUB-003 moved between decline and refer, so code no longer lets the agent suggest declining a file the rules refer.
 - **Some points against are weak.** On SUB-008 and SUB-009, the case against only repeats the rule behind the referral.
 - **Exact quotes take several tries.** Code sent answers back 14 times in run 4, mostly because a quote was not word for word.
 
 **These scores are not proof for new files.** We made our fixes using the same nine samples, and nine is a small number. A pilot has to measure this on real submissions.
 
-The code around the agents has 67 automated tests and passed a browser run through the whole app. Both use hand-written agent answers, so they say nothing about how well the agents read.
+The code around the agents has 69 automated tests and passed a browser run through the whole app. Both use hand-written agent answers, so they say nothing about how well the agents read.
 
 ## Assumptions
 

@@ -596,3 +596,8 @@ test('two attachments with the same name are both kept', async () => {
     ],
   )
 })
+
+test('an email with an unreadable date is received now', async () => {
+  const id = await receiveEmail(email('bad-date', [], 'sometime last week'))
+  assert.ok(Date.now() - Date.parse((await get(id)).received) < 60_000)
+})

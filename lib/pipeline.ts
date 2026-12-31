@@ -66,7 +66,8 @@ export async function receiveEmail(raw: Uint8Array): Promise<string> {
   const known = brokers.find((b) => b.email.split('@')[1] === from.split('@')[1])
   if (!known) throw new Problem(`${from} does not belong to an appointed broker in the policy system.`)
   const id = await nextId(),
-    received = new Date(mail.date ?? Date.now()).toISOString()
+    sent = new Date(mail.date ?? Date.now()),
+    received = (Number.isNaN(sent.getTime()) ? new Date() : sent).toISOString() // now, if the date is unreadable
   await q('insert into submissions (id, message_id, received, broker_id, subject) values ($1,$2,$3,$4,$5)', [
     id,
     mail.messageId,

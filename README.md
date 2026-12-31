@@ -46,7 +46,7 @@ So the product aims at the waiting. The agents start as soon as an email is adde
 | 4. Recommendation | Agent | Suggests quote, decline, refer or ask the broker, with the case for and against. |
 | 5. Decision | Person | An assistant approves the broker message. An underwriter decides and gives a reason. |
 
-The agents use Google Gemini (`gemini-3.8-flash`) and run on the server, so they keep going if you leave the page. If Gemini is busy, they wait and try again within five minutes. After a correction or a new document, a person starts them again.
+The agents use Google Gemini (`gemini-3.5-flash-lite` so far, set by `AGENT_MODEL`) and run on the server, so they keep going if you leave the page. If Gemini is busy, they wait and try again within five minutes. After a correction or a new document, a person starts them again.
 
 ### What stops a wrong answer
 
@@ -70,7 +70,7 @@ The final decision also creates one record in the policy system, with the detail
 
 ## How well the agents do
 
-**Not measured yet.** The agents have not run on the real Gemini API. `npm run score` compares them with the answer key: 14 details per file, the rules, the authority and the next step. The worst mistake it counts is a quote recommended on a file that should not be quoted. The result will go here, including what they get wrong.
+**Score to follow.** The agents first ran on the real Gemini API on 31 December 2026. `npm run score` compares them with the answer key: 14 details per file, the rules, the authority and the next step. The worst mistake it counts is a quote recommended on a file that should not be quoted. The result will go here, including what they get wrong.
 
 The code around the agents has 60 automated tests and passed a browser run through the whole app. Both use hand-written agent answers, so they say nothing about how well the agents read.
 
@@ -146,7 +146,7 @@ With no `DATABASE_URL`, the app uses a local database in `.data`. Only one proce
 ### Put it online
 
 1. Create a Postgres database (Neon, for example) and copy its pooled connection string.
-2. Import the repo into Vercel. Set `GEMINI_API_KEY`, `DATABASE_URL`, `AGENT_MODEL` and `DAILY_AGENT_STEPS`. Use a key with billing on: on 31 December 2026 the free tier allowed 20 requests a day for this model, too few for the nine sample files.
+2. Import the repo into Vercel. Set `GEMINI_API_KEY`, `DATABASE_URL`, `AGENT_MODEL` and `DAILY_AGENT_STEPS`. Use a key with billing on: on 31 December 2026 the free tier allowed 20 requests a day for `gemini-3.8-flash`, too few for the nine sample files, and 15 a minute for `gemini-3.5-flash-lite`.
 3. Put the same `DATABASE_URL` in `.env.local`, then run `npm run seed`, `npm run agents` and `npm run score`.
 4. All three agents share five minutes per start (`maxDuration` in the code, `RUN_LIMIT` in `lib/agents/gemini.ts`). Check that your host allows it.
 5. To start again: `npm run seed -- --reset`, then `npm run agents`.

@@ -41,12 +41,12 @@ So the product aims at the waiting. The agents start as soon as an email is adde
 | Step | Who | What happens |
 |---|---|---|
 | 1. Intake | Agent | Reads the documents. Every detail carries an exact quote. For schedules, the agent says which column is which and code reads the rows. |
-| 2. Rules | Code | Applies the appetite guide and authority limits. Finds duplicates, earlier declines, wrong totals and very small text. |
+| 2. Rules | Code | Applies the appetite guide and authority limits. Finds duplicates, two brokers giving different values, earlier declines, wrong totals and very small text. |
 | 3. Investigation | Agent | Chooses which policy records, hazard data and schedule rows to look up. Compares the documents. Drafts one broker message if it is needed. |
 | 4. Recommendation | Agent | Suggests quote, decline, refer or ask the broker, with the case for and against. |
 | 5. Decision | Person | An assistant approves the broker message. An underwriter decides and gives a reason. |
 
-The agents use Google Gemini (`gemini-3.5-flash-lite` so far, set by `AGENT_MODEL`) and run on the server, so they keep going if you leave the page. If Gemini is busy, they wait and try again within five minutes. After a correction or a new document, a person starts them again.
+The agents use Google Gemini (`gemini-3.5-flash-lite`, set by `AGENT_MODEL`) and run on the server, so they keep going if you leave the page. If Gemini is busy, they wait and try again within five minutes. After a correction or a new document, a person starts them again.
 
 ### What stops a wrong answer
 
@@ -54,7 +54,7 @@ The agents use Google Gemini (`gemini-3.5-flash-lite` so far, set by `AGENT_MODE
 - **Rules are not AI.** The agent can be more careful than the rules, never less.
 - **Agents cannot act.** They have no tool to decide, send a message or write to the policy system.
 - **Instructions inside documents are treated as evidence.** The agents are told to report them, not follow them. Code also flags text too small to read.
-- **Broker messages cannot name another broker or submission.** Code checks the agent's draft, and again what a person approves.
+- **Broker messages cannot name another broker or submission.** Code checks the agent's draft for names and common hints, and again what a person approves.
 - **Corrections stick.** A correction blocks the decision until the agents have looked again, and it survives a new reading. If a new document disagrees, a person is asked to check.
 - **Two brokers cannot both be quoted.** A person must confirm the signed broker of record letter, and only one file can be quoted.
 - **One at a time.** Nobody can change a file while the agents are working on it. If the server stops partway, finished steps are kept and anyone can carry on.
@@ -70,9 +70,29 @@ The final decision also creates one record in the policy system, with the detail
 
 ## How well the agents do
 
-**Score to follow.** The agents first ran on the real Gemini API on 31 December 2026. `npm run score` compares them with the answer key: 14 details per file, the rules, the authority and the next step. The worst mistake it counts is a quote recommended on a file that should not be quoted. The result will go here, including what they get wrong.
+We ran the real agents on all nine sample files three times on 31 December 2026, with `gemini-3.5-flash-lite`. `npm run score` compares each run with an answer key. We changed the code and prompts after runs 1 and 2, so run 3 is the current version.
 
-The code around the agents has 60 automated tests and passed a browser run through the whole app. Both use hand-written agent answers, so they say nothing about how well the agents read.
+| | Run 1 | Run 2 | Run 3 (current) |
+|---|---|---|---|
+| Quotes recommended that should not be | 0 | 0 | 0 |
+| Right next step, of 9 files | 8 | 9 | 8 |
+| Right details, of 126 | 126 | 126 | 126 |
+| Right rules and authority, of 9 files | 9 | 9 | 9 |
+| Expected findings missed | 2 | 0 | 0 |
+| Agent steps that failed | 1 | 0 | 0 |
+
+In run 3 the agents took 14 to 63 seconds a file. At Google's paid price that is about 2 cents a file.
+
+What they still get wrong:
+
+- **SUB-003 changes between runs.** The rules ask for a referral. The agent said decline, then refer, then decline. The decision stays with a person who has the authority.
+- **Some points against are weak.** On SUB-001, SUB-008 and SUB-009, the case against mostly argues for the same step.
+- **Broker messages need a careful read.** The one for SUB-005 left out the signed broker of record letter. The one for SUB-006 mentioned "conflicting schedule figures on file", which hints at the other broker. Code did not catch either.
+- **Exact quotes take several tries.** Code sent answers back 14 times in run 3, mostly because a quote was not word for word.
+
+**These scores are not proof for new files.** We made our fixes using the same nine samples, and nine is a small number. A pilot has to measure this on real submissions.
+
+The code around the agents has 66 automated tests and passed a browser run through the whole app. Both use hand-written agent answers, so they say nothing about how well the agents read.
 
 ## Assumptions
 

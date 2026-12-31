@@ -72,7 +72,7 @@ The final decision also creates one record in the policy system, with the detail
 
 **Not measured yet.** The agents have not run on the real Gemini API. `npm run score` compares them with the answer key: 14 details per file, the rules, the authority and the next step. The worst mistake it counts is a quote recommended on a file that should not be quoted. The result will go here, including what they get wrong.
 
-The code around the agents has 52 automated tests and passed a browser run through the whole app. Both use hand-written agent answers, so they say nothing about how well the agents read.
+The code around the agents has 59 automated tests and passed a browser run through the whole app. Both use hand-written agent answers, so they say nothing about how well the agents read.
 
 ## Assumptions
 
@@ -117,7 +117,7 @@ Known limits:
 - The small text check finds text under 5 points. It would miss white text at normal size.
 - If an agent step fails, the record keeps that it failed, but not the tool calls. Long tool results are cut at 4,000 characters.
 - In a PDF, you find the quoted words on the page yourself.
-- The app has only run on its local database, not on a hosted one.
+- The app has been tested on its local database and on a Postgres server on the same computer, not yet on a hosted one.
 
 ## What a pilot should measure
 

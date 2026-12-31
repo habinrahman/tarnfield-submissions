@@ -6,7 +6,7 @@ Tarnfield, its brokers, its staff and every submission here are fictional. Its p
 
 ## Try it
 
-There is no live link yet, so follow [Run it](#run-it) first.
+Open **[the live site](https://tarnfield-submissions-ntp4.vercel.app)**. You do not need to sign in.
 
 1. Use **Acting as** at the top to switch between an assistant, two underwriters, the Chief Underwriting Officer and compliance. There is no login.
 2. Open a file. Every detail opens the document it came from, with the exact words quoted.
@@ -143,7 +143,7 @@ Known limits:
 - The small text check finds text under 5 points. It would miss white text at normal size.
 - If an agent step fails, the record keeps that it failed, but not the tool calls. Long tool results are cut at 4,000 characters.
 - In a PDF, you find the quoted words on the page yourself.
-- The full browser test ran on a local database and on a Postgres server on the same computer. On the hosted database, only the agents have been run so far.
+- The full browser test ran on a local database and on a Postgres server on the same computer. On the live site, we checked that the main pages open and that the agents finish after the visitor leaves.
 
 ## What a pilot should measure
 

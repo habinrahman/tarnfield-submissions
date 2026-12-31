@@ -419,6 +419,35 @@ test('a message about the hotels cannot use the name the other broker gave', asy
   await send('Please send a signed broker of record letter for Meridian Lane Hotels LLC.')
 })
 
+// What the model really wrote on 31 December 2026. The second total came from the other broker.
+const bothTotals =
+  'Please confirm the correct total insured value, as we have received conflicting property schedules totaling $31,200,000 and $28,700,000 respectively.'
+test("a message cannot give away the other broker's total, however it is written", async () => {
+  await playHotels()
+  const send = (id: string, body: string) => approveMessage(id, as('UA-1'), { subject: 'Values', body })
+  await assert.rejects(send('SUB-005', bothTotals), /mentions "28,700,000"/)
+  await assert.rejects(send('SUB-006', bothTotals), /mentions "31,200,000"/)
+  for (const total of ['$28700000', '$28.7M', '28.7 million', '$28.70m', '$29 million'])
+    await assert.rejects(send('SUB-005', `Is the total ${total}?`), /The message mentions/, total)
+  // A file's own total still belongs in its message.
+  await send('SUB-005', 'Please confirm your total of $31,200,000, or $31.2 million.')
+})
+test("the agent is sent back when its draft gives the other broker's total", async () => {
+  await runNext('SUB-006', scripted(await intakeScript('SUB-006')))
+  await runNext('SUB-005', scripted(await intakeScript('SUB-005')))
+  const submit = (body: string): [string, unknown][] => [
+    ['submit_findings', { findings: [], broker_message: { subject: 'Values', body } }],
+  ]
+  const agent = scripted([
+    [['search_policy_system', { fein: null, name: 'Meridian' }]],
+    submit(bothTotals),
+    submit('Please confirm your total of $31,200,000.'),
+  ])
+  await runNext('SUB-005', agent)
+  assert.match(JSON.stringify(agent.sent[2].messages.at(-1)), /mentions .*28,700,000/)
+  assert.match((await get('SUB-005')).data.message!.body, /31,200,000/)
+})
+
 test('a wood-frame building over $5M is referred, and a metal frame is not wood', async () => {
   await play('SUB-001')
   const { data } = await get('SUB-001'),

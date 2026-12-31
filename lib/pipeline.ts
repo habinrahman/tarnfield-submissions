@@ -305,6 +305,15 @@ const HINTS = [
   /\b(we|tarnfield) (have |had |has )?(already |also |previously )?(declined|refused|rejected)\b/,
   /\b(declined|refused|rejected) by (us|tarnfield)\b/,
 ]
+/** The ways people write a file's total: 28,700,000, 28700000, 28.7M or 28.7 million. */
+const waysToWrite = (total?: number) =>
+  total
+    ? [
+        total.toLocaleString('en-US'),
+        String(total),
+        ...[0, 1, 2].map((places) => (total / 1e6).toFixed(places)).flatMap((n) => [`${n}M`, `${n} million`]),
+      ]
+    : []
 /**
  * Finds anything in a broker message that gives away another broker, another submission or a past decision.
  * Used on the agent's draft and again on what a person approves.
@@ -317,7 +326,9 @@ export async function leakIn(s: Submission, m: Message): Promise<string | undefi
       .match(/[a-z0-9]+/g)
       ?.join(' ')} `
   const own = broker(s.broker_id)!,
-    fine = words(`${own.name} ${own.contact} ${factOf(s.data, 'insured')}`), // these belong in the message
+    fine = words(
+      [own.name, own.contact, factOf(s.data, 'insured'), ...waysToWrite(s.data.schedule?.total)].join(' '),
+    ), // these belong in the message
     said = words(`${m.subject} ${m.body}`)
   const secret = [
     ...brokers
@@ -329,7 +340,10 @@ export async function leakIn(s: Submission, m: Message): Promise<string | undefi
         b.contact.split(' ').at(-1)!,
         b.email.split('@')[1].split('.')[0],
       ]),
-    ...(await duplicatesOf(s)).map((t) => String(factOf(t.data, 'insured'))),
+    ...(await duplicatesOf(s)).flatMap((t) => [
+      String(factOf(t.data, 'insured')),
+      ...waysToWrite(t.data.schedule?.total),
+    ]),
     ...(said.match(/sub \d+/g) ?? []).map((x) => x.replace(' ', '-').toUpperCase()).filter((x) => x !== s.id),
   ]
   const named = secret.find((x) => said.includes(words(x)) && !fine.includes(words(x)))

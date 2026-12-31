@@ -116,13 +116,25 @@ test('at the per-minute limit it waits as long as Gemini asks, then carries on',
 test('it does not wait past the deadline', async (t) => {
   t.mock.method(console, 'warn', () => {})
   answers = [tooMany('rate_limit_exceeded', '30')]
-  await assert.rejects(run(gemini(Date.now() + 10_000)), /no time left to wait/)
+  await assert.rejects(run(gemini(Date.now() + 10_000)), /too busy to answer/)
   assert.equal(sent.length, 1)
 })
 test('at the daily limit it says so and does not try again', async () => {
   answers = [tooMany('quota_exceeded', '1')]
   await assert.rejects(run(), /daily limit on their Google Gemini account/)
-  assert.equal(sent.length, 1)
+  // What Gemini really sent on 31 December 2026. The code is not the one in its documentation.
+  const message =
+    'Rate limit exceeded for model gemini-3.8-flash (limit: 20 requests per day on Free Tier). Please retry in 3h31m24s or upgrade your tier at https://aistudio.google.com/rate-limit.'
+  answers = [{ status: 429, body: { error: { code: 'too_many_requests', message } } }]
+  await assert.rejects(run(), /daily limit on their Google Gemini account/)
+  assert.equal(sent.length, 2)
+})
+test('if Gemini stays overloaded it tries six times, then says Gemini is busy', async (t) => {
+  t.mock.method(console, 'warn', () => {})
+  const body = { error: { code: 'service_unavailable', message: 'High demand.' } }
+  answers = Array.from({ length: 6 }, () => ({ status: 503, retryAfter: '0.01', body }))
+  await assert.rejects(run(), /too busy to answer/)
+  assert.equal(sent.length, 6)
 })
 test('a blocked answer asks for a person, and other errors are not repeated', async () => {
   answers = [{ body: { id: 'i', model: 'm', status: 'failed', errors: [{ code: 'safety' }], steps: [] } }]

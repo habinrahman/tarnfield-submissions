@@ -72,7 +72,7 @@ The final decision also creates one record in the policy system, with the detail
 
 **Not measured yet.** The agents have not run on the real Gemini API. `npm run score` compares them with the answer key: 14 details per file, the rules, the authority and the next step. The worst mistake it counts is a quote recommended on a file that should not be quoted. The result will go here, including what they get wrong.
 
-The code around the agents has 51 automated tests and passed a browser run through the whole app. Both use hand-written agent answers, so they say nothing about how well the agents read.
+The code around the agents has 52 automated tests and passed a browser run through the whole app. Both use hand-written agent answers, so they say nothing about how well the agents read.
 
 ## Assumptions
 
@@ -146,7 +146,7 @@ With no `DATABASE_URL`, the app uses a local database in `.data`. Only one proce
 ### Put it online
 
 1. Create a Postgres database (Neon, for example) and copy its pooled connection string.
-2. Import the repo into Vercel. Set `GEMINI_API_KEY`, `DATABASE_URL`, `AGENT_MODEL` and `DAILY_AGENT_STEPS`.
+2. Import the repo into Vercel. Set `GEMINI_API_KEY`, `DATABASE_URL`, `AGENT_MODEL` and `DAILY_AGENT_STEPS`. Use a key with billing on: on 31 December 2026 the free tier allowed 20 requests a day for this model, too few for the nine sample files.
 3. Put the same `DATABASE_URL` in `.env.local`, then run `npm run seed`, `npm run agents` and `npm run score`.
 4. All three agents share five minutes per start (`maxDuration` in the code, `RUN_LIMIT` in `lib/agents/gemini.ts`). Check that your host allows it.
 5. To start again: `npm run seed -- --reset`, then `npm run agents`.

@@ -12,7 +12,7 @@ export const RUN_LIMIT = 285_000
 const DAILY =
   'The agents have used up the daily limit on their Google Gemini account. Finished steps are saved. The limit resets at midnight Pacific time.'
 const BUSY =
-  'Google Gemini is busy, and there was no time left to wait. Finished steps are saved, so carry on in a minute.'
+  'Google Gemini is too busy to answer right now. Finished steps are saved, so carry on in a few minutes.'
 
 export function gemini(deadline = Date.now() + RUN_LIMIT): Client {
   const apiKey = process.env.GEMINI_API_KEY?.trim()
@@ -33,6 +33,7 @@ export function gemini(deadline = Date.now() + RUN_LIMIT): Client {
         if (BLOCKED.includes(code)) return refusal(body.model)
         if (e?.status === 429 && /quota_exceeded|per ?day|daily/i.test(said)) throw new Problem(DAILY)
         const overloaded = tries < 6 && (e?.status >= 500 || /Connection/.test(e?.constructor?.name))
+        if (e?.status === 503 && !overloaded) throw new Problem(BUSY)
         if (e?.status !== 429 && !overloaded) throw e
         const asked = Number(e?.headers?.get?.('retry-after') || /retry in ([\d.]+)s/i.exec(said)?.[1] || 0),
           wait = asked ? asked * 1000 + 500 : Math.min(60_000, 5_000 * 2 ** (tries - 1))

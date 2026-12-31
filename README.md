@@ -52,11 +52,12 @@ The agents use Google Gemini (`gemini-3.5-flash-lite`, set by `AGENT_MODEL`) and
 
 - **Quotes are checked.** If code cannot find a quote in the document, the agent is sent back.
 - **Rules are not AI.** The agent can be more careful than the rules, never less. If the rules ask for a referral, it cannot suggest declining, because that is for the senior person to decide.
+- **A next step needs a reason.** Unless it suggests a quote, the agent must cite a rule result or a finding. Facts alone are not enough.
 - **Agents cannot act.** They have no tool to decide, send a message or write to the policy system.
 - **Instructions inside documents are treated as evidence.** The agents are told to report them, not follow them. Code also flags text too small to read.
 - **Broker messages cannot name another broker or submission, or give the other broker's total.** Code checks the agent's draft for names, that total and common hints, and again what a person approves.
 - **Corrections stick.** A correction blocks the decision until the agents have looked again, and it survives a new reading. If a new document disagrees, a person is asked to check.
-- **Two brokers cannot both be quoted.** A person must confirm the signed broker of record letter, and only one file can be quoted.
+- **Two brokers cannot both be quoted.** The agent's message must ask for a signed broker of record letter. A person must confirm it arrived, and only one file can be quoted.
 - **One at a time.** Nobody can change a file while the agents are working on it. If the server stops partway, finished steps are kept and anyone can carry on.
 
 ## The record and the policy system
@@ -85,16 +86,18 @@ In run 4 the agents took 8 to 115 seconds a file, including waits when Gemini wa
 
 **Checked after run 4:** in that run, the draft for SUB-005 gave away the total the other broker had sent. Code now blocks this. We then ran only SUB-005 and SUB-006 again. On SUB-005 the agent tried to give the figure twice more, and code sent it back both times. Neither final message has it. Both next steps were right. The table does not include this rerun.
 
+We then added two more checks: the message must ask for the signed letter when two brokers send the same business, and anything except a quote needs a rule result or a finding behind it. They would have sent back SUB-005 when it left the letter out, and the wrong step on SUB-001. No full run has used them yet.
+
 What they still get wrong:
 
-- **Broker messages need a careful read.** One can still hint at the other broker without naming them: SUB-006's says "differing figures have been submitted". SUB-005's does not always ask for the signed broker of record letter.
+- **Broker messages need a careful read.** One can still hint at the other broker without naming them: SUB-006's says "differing figures have been submitted".
 - **The next step can change between runs.** In run 4 the agent referred SUB-001, a clean file, because of three claims that break no rule. The first three runs said quote. SUB-003 moved between decline and refer, so code no longer lets the agent suggest declining a file the rules refer.
 - **Some points against are weak.** On SUB-008 and SUB-009, the case against only repeats the rule behind the referral.
 - **Exact quotes take several tries.** Code sent answers back 14 times in run 4, mostly because a quote was not word for word.
 
 **These scores are not proof for new files.** We made our fixes using the same nine samples, and nine is a small number. A pilot has to measure this on real submissions.
 
-The code around the agents has 69 automated tests and passed a browser run through the whole app. Both use hand-written agent answers, so they say nothing about how well the agents read.
+The code around the agents has 71 automated tests and passed a browser run through the whole app. Both use hand-written agent answers, so they say nothing about how well the agents read.
 
 ## Assumptions
 

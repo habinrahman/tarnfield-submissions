@@ -67,7 +67,8 @@ export async function investigate(
     very_small_print: docs.flatMap((x) => x.read.tiny.map((text) => ({ file: x.name, text }))),
   }
   const note = docs.find((x) => x.read.kind === 'text')
-  const mustAsk = d.rules!.hits.some((h) => h.outcome === 'clarify')
+  const mustAsk = d.rules!.hits.some((h) => h.outcome === 'clarify'),
+    twoBrokers = d.rules!.hits.some((h) => h.id === 'D1')
 
   const trace = await runAgent({
     system: PROMPT,
@@ -169,6 +170,11 @@ export async function investigate(
           }))
           if ((mustAsk || findings.some((f: any) => f.needs_broker)) && !broker_message)
             problems.push('A message to the broker is needed.')
+          const asksForLetter = [/\bsigned\b/i, /broker of record/i, /\bletter\b/i].every((word) =>
+            word.test(broker_message?.body ?? ''),
+          )
+          if (twoBrokers && broker_message && !asksForLetter)
+            problems.push('Rule D1 applies, so the message must ask for a signed broker of record letter.')
           const leak = broker_message && (await ctx.leakIn(broker_message))
           if (leak)
             problems.push(

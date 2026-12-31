@@ -294,7 +294,13 @@ async function allAgents(...ids: string[]) {
               : [
                   [
                     'submit_findings',
-                    { findings: [], broker_message: { subject: 'Letter', body: 'Please send it.' } },
+                    {
+                      findings: [],
+                      broker_message: {
+                        subject: 'Letter',
+                        body: 'Please send a signed broker of record letter.',
+                      },
+                    },
                   ],
                 ]
             : [
@@ -303,7 +309,7 @@ async function allAgents(...ids: string[]) {
                   {
                     step: seen.includes('D1') ? 'refer' : 'quote',
                     summary: 'Test.',
-                    for: [{ text: 'Test.', refs }],
+                    for: [{ text: 'Test.', refs: seen.includes('D1') ? ['D1'] : refs }],
                     against: [{ text: 'Test.', refs }],
                     unknowns: [],
                   },
@@ -441,11 +447,57 @@ test("the agent is sent back when its draft gives the other broker's total", asy
   const agent = scripted([
     [['search_policy_system', { fein: null, name: 'Meridian' }]],
     submit(bothTotals),
-    submit('Please confirm your total of $31,200,000.'),
+    submit('Please send a signed broker of record letter, and confirm your total of $31,200,000.'),
   ])
   await runNext('SUB-005', agent)
   assert.match(JSON.stringify(agent.sent[2].messages.at(-1)), /mentions .*28,700,000/)
   assert.match((await get('SUB-005')).data.message!.body, /31,200,000/)
+})
+
+test('when two brokers sent the business, the draft must ask for the signed letter', async () => {
+  await runNext('SUB-006', scripted(await intakeScript('SUB-006')))
+  await runNext('SUB-005', scripted(await intakeScript('SUB-005')))
+  const submit = (body: string): [string, unknown][] => [
+    ['submit_findings', { findings: [], broker_message: { subject: 'Values', body } }],
+  ]
+  const good = 'Please send a signed broker of record letter, and confirm the total insured value.'
+  const agent = scripted([
+    [['search_policy_system', { fein: null, name: 'Meridian' }]],
+    submit('Please confirm the correct total insured values, as there is a discrepancy.'), // what the model really wrote
+    submit(good),
+  ])
+  await runNext('SUB-005', agent)
+  assert.match(JSON.stringify(agent.sent[2].messages.at(-1)), /must ask for a signed broker of record letter/)
+  assert.equal((await get('SUB-005')).data.message!.body, good)
+})
+test('anything except a quote needs a rule result or a finding behind it', async () => {
+  const toRecommend = async (id: string, findings: unknown[]) => {
+    await runNext(id, scripted(await intakeScript(id)))
+    const search: [string, unknown] = ['search_policy_system', { fein: null, name: id }]
+    await runNext(id, scripted([[search], [['submit_findings', { findings, broker_message: null }]]]))
+  }
+  const answer = (step: string, ...refs: string[]): [string, unknown][] => [
+    [
+      'submit_recommendation',
+      { ...CASES['SUB-001'].rec, step, for: [{ text: 'Three claims in five years.', refs }] },
+    ],
+  ]
+  // What the model really did to this clean file on 31 December 2026.
+  await toRecommend('SUB-001', [])
+  const clean = scripted([
+    answer('refer', 'F11', 'losses'),
+    answer('clarify', 'schedule'),
+    answer('quote', 'losses'),
+  ])
+  await runNext('SUB-001', clean)
+  for (const n of [1, 2])
+    assert.match(JSON.stringify(clean.sent[n].messages.at(-1)), /must cite a rule result or a finding/)
+  assert.equal((await get('SUB-001')).data.recommendation!.step, 'quote')
+  // One rule result is enough.
+  await toRecommend('SUB-009', [])
+  const referred = scripted([answer('refer', 'losses', 'A3')])
+  await runNext('SUB-009', referred)
+  assert.equal(referred.sent.length, 1)
 })
 
 test('a wood-frame building over $5M is referred, and a metal frame is not wood', async () => {

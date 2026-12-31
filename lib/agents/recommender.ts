@@ -75,6 +75,11 @@ export async function recommend(d: Data, client?: Client) {
             throw new Fix(
               `The rule results and open questions do not allow "${r.step}". Choose from: ${allowed.join(', ')}.`,
             )
+          const reasons = [...d.rules!.hits, ...d.findings].map((x) => x.id)
+          if (r.step !== 'quote' && !r.for.some((p: any) => p.refs.some((x: string) => reasons.includes(x))))
+            throw new Fix(
+              `To recommend "${r.step}", at least one "for" point must cite a rule result or a finding. Facts, "losses" and "schedule" alone are not enough. If no rule result or finding supports it, choose a different step.`,
+            )
           out = r
           return 'submitted'
         },

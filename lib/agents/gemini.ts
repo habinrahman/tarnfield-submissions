@@ -38,7 +38,7 @@ export function gemini(deadline = Date.now() + RUN_LIMIT): Client {
         const asked = Number(e?.headers?.get?.('retry-after') || /retry in ([\d.]+)s/i.exec(said)?.[1] || 0),
           wait = asked ? asked * 1000 + 500 : Math.min(60_000, 5_000 * 2 ** (tries - 1))
         console.warn(`Gemini said ${e?.status ?? 'nothing'} ${code}. Waiting ${Math.round(wait / 1000)} s.`)
-        if (wait > left - 1000) throw new Problem(BUSY)
+        if (Date.now() + wait > deadline - 1000) throw new Problem(BUSY)
         await new Promise((r) => setTimeout(r, wait))
       }
     }

@@ -5,15 +5,16 @@ import { after, beforeEach, test } from 'node:test'
 import { z } from 'zod'
 
 // A server on this machine that answers in Gemini's format. Nothing here reaches Google.
-type Answer = { status?: number; retryAfter?: string; body: unknown }
+type Answer = { status?: number; retryAfter?: string; after?: number; body: unknown }
 let answers: Answer[] = []
 let sent: any[] = []
 const server = createServer((req, res) => {
   let text = ''
   req.on('data', (d) => (text += d))
-  req.on('end', () => {
+  req.on('end', async () => {
     sent.push(JSON.parse(text))
-    const { status = 200, retryAfter, body } = answers.shift()!
+    const { status = 200, retryAfter, after = 0, body } = answers.shift()!
+    await new Promise((r) => setTimeout(r, after))
     res.writeHead(status, {
       'content-type': 'application/json',
       ...(retryAfter ? { 'retry-after': retryAfter } : {}),
@@ -118,6 +119,13 @@ test('it does not wait past the deadline', async (t) => {
   answers = [tooMany('rate_limit_exceeded', '30')]
   await assert.rejects(run(gemini(Date.now() + 10_000)), /too busy to answer/)
   assert.equal(sent.length, 1)
+})
+test('the time a slow answer took counts towards the deadline', async (t) => {
+  t.mock.method(console, 'warn', () => {})
+  answers = [{ ...tooMany('rate_limit_exceeded', '2'), after: 1500 }]
+  const started = Date.now()
+  await assert.rejects(run(gemini(started + 4000)), /too busy to answer/)
+  assert.ok(Date.now() - started < 3000, 'it gives up straight away, because the wait would end too late')
 })
 test('at the daily limit it says so and does not try again', async () => {
   answers = [tooMany('quota_exceeded', '1')]

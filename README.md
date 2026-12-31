@@ -71,29 +71,30 @@ The final decision also creates one record in the policy system, with the detail
 
 ## How well the agents do
 
-We ran the real agents on all nine sample files four times on 31 December 2026, with `gemini-3.5-flash-lite`. `npm run score` compares each run with an answer key. We made changes after each of the first three runs, and one more after run 4, described below the table.
+We ran the real agents on all nine sample files five times on 31 December 2026, with `gemini-3.5-flash-lite`. `npm run score` compares each run with an answer key. We made changes after each of the first four runs. Run 5 is the current version, on the hosted database.
 
-| | Run 1 | Run 2 | Run 3 | Run 4 |
-|---|---|---|---|---|
-| Quotes recommended that should not be | 0 | 0 | 0 | 0 |
-| Right next step, of 9 files | 8 | 9 | 8 | 8 |
-| Right details, of 126 | 126 | 126 | 126 | 126 |
-| Right rules and authority, of 9 files | 9 | 9 | 9 | 9 |
-| Expected findings missed | 2 | 0 | 0 | 0 |
-| Agent steps that failed | 1 | 0 | 0 | 0 |
+| | Run 1 | Run 2 | Run 3 | Run 4 | Run 5 (current) |
+|---|---|---|---|---|---|
+| Quotes recommended that should not be | 0 | 0 | 0 | 0 | 0 |
+| Right next step, of 9 files | 8 | 9 | 8 | 8 | 8 |
+| Right details, of 126 | 126 | 126 | 126 | 126 | 126 |
+| Right rules and authority, of 9 files | 9 | 9 | 9 | 9 | 9 |
+| Expected findings missed | 2 | 0 | 0 | 0 | 0 |
+| Agent steps that failed | 1 | 0 | 0 | 0 | 0 |
 
-In run 4 the agents took 8 to 115 seconds a file, including waits when Gemini was busy or its free limit was reached. At Google's paid price that is about 2 cents a file.
+In run 5 the agents took 16 to 140 seconds a file, including waits when Gemini was busy or its free limit was reached. At Google's paid price that is about 2 cents a file.
 
-**Checked after run 4:** in that run, the draft for SUB-005 gave away the total the other broker had sent. Code now blocks this. We then ran only SUB-005 and SUB-006 again. On SUB-005 the agent tried to give the figure twice more, and code sent it back both times. Neither final message has it. Both next steps were right. The table does not include this rerun.
+What code caught in run 5, before anyone saw it:
 
-We then added two more checks: the message must ask for the signed letter when two brokers send the same business, and anything except a quote needs a rule result or a finding behind it. They would have sent back SUB-005 when it left the letter out, and the wrong step on SUB-001. No full run has used them yet.
+- On SUB-001, a clean file, the agent first wanted to ask the broker, with no rule or finding behind it. Code sent it back, and it then said quote.
+- On SUB-006, the draft message gave the total the other broker had sent. Code sent it back, and the final message does not have it.
 
 What they still get wrong:
 
-- **Broker messages need a careful read.** One can still hint at the other broker without naming them: SUB-006's says "differing figures have been submitted".
-- **The next step can change between runs.** In run 4 the agent referred SUB-001, a clean file, because of three claims that break no rule. The first three runs said quote. SUB-003 moved between decline and refer, so code no longer lets the agent suggest declining a file the rules refer.
-- **Some points against are weak.** On SUB-008 and SUB-009, the case against only repeats the rule behind the referral.
-- **Exact quotes take several tries.** Code sent answers back 14 times in run 4, mostly because a quote was not word for word.
+- **The next step can change between runs.** In run 5 the agent wanted to ask the broker about SUB-009, where the rules ask for a referral. Earlier runs referred it. SUB-001 and SUB-003 were each wrong in at least one earlier run.
+- **Broker messages need a careful read.** One can still hint at the other broker without naming them: SUB-005's says "differing figures have been provided".
+- **Some points against are weak.** On SUB-001 and SUB-008, the case against mostly argues for the same step.
+- **Exact quotes take several tries.** Code sent answers back 21 times in run 5, about half of them because a quote was not word for word.
 
 **These scores are not proof for new files.** We made our fixes using the same nine samples, and nine is a small number. A pilot has to measure this on real submissions.
 
@@ -142,7 +143,7 @@ Known limits:
 - The small text check finds text under 5 points. It would miss white text at normal size.
 - If an agent step fails, the record keeps that it failed, but not the tool calls. Long tool results are cut at 4,000 characters.
 - In a PDF, you find the quoted words on the page yourself.
-- The app has been tested on its local database and on a Postgres server on the same computer, not yet on a hosted one.
+- The full browser test ran on a local database and on a Postgres server on the same computer. On the hosted database, only the agents have been run so far.
 
 ## What a pilot should measure
 

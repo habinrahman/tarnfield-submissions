@@ -573,3 +573,26 @@ test('text the database cannot hold is cleaned, so it cannot stop an upload or b
   assert.equal((await agentSeconds())[id], 3)
   assert.equal((await history(id)).intact, true)
 })
+
+test('two attachments with the same name are both kept', async () => {
+  const id = await receiveEmail(
+    email('same-names', [
+      ['notes.txt', 'First'],
+      ['notes.txt', 'Second'],
+      ['covering-note.txt', 'Third'],
+    ]),
+  )
+  const files = await q(
+    'select name, read from files where submission_id=$1 and not superseded order by id',
+    [id],
+  )
+  assert.deepEqual(
+    files.map((f) => [f.name, f.read.text.trim()]),
+    [
+      ['covering-note.txt', 'Please see attached.'],
+      ['notes.txt', 'First'],
+      ['2-notes.txt', 'Second'],
+      ['2-covering-note.txt', 'Third'],
+    ],
+  )
+})

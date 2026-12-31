@@ -77,7 +77,9 @@ export async function receiveEmail(raw: Uint8Array): Promise<string> {
   const files = [await addFile(id, 'covering-note.txt', new TextEncoder().encode(mail.text ?? ''))],
     skipped: string[] = []
   for (const a of mail.attachments) {
-    const name = (a.filename ?? 'attachment').replace(/[^\w. -]/g, '_')
+    const given = (a.filename ?? 'attachment').replace(/[^\w. -]/g, '_')
+    let name = given
+    for (let n = 2; files.some((f) => f.name === name); n++) name = `${n}-${given}` // or it would replace the first
     try {
       files.push(await addFile(id, name, new Uint8Array(a.content as ArrayBuffer)))
     } catch (e) {

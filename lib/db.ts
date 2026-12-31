@@ -48,6 +48,10 @@ export const sha = (x: string | Uint8Array) => createHash('sha256').update(x).di
 const eventHash = (e: Omit<Event, 'hash' | 'payload'> & { payload: string }, id: string) =>
   sha([id, e.n, e.at, e.actor, e.kind, e.payload, e.prev_hash].join('\n'))
 
+/** JSON the database can always read back. It cannot hold a zero byte, or an emoji that was cut in half. */
+export const json = (x: unknown) =>
+  JSON.stringify(x, (_, v) => (typeof v === 'string' ? v.toWellFormed().replaceAll('\0', '') : v))
+
 /** Adds one entry to a submission's record. Each entry holds the hash of the one before it. */
 export async function log(id: string, actor: string, kind: string, payload: unknown) {
   for (let attempt = 0; ; attempt++) {
@@ -57,7 +61,7 @@ export async function log(id: string, actor: string, kind: string, payload: unkn
       at: new Date().toISOString(),
       actor,
       kind,
-      payload: JSON.stringify(payload),
+      payload: json(payload),
       prev_hash: last?.hash ?? '',
     }
     try {

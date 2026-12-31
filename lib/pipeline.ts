@@ -4,7 +4,7 @@ import { investigate } from './agents/investigator'
 import { recommend } from './agents/recommender'
 import { gemini, RUN_LIMIT } from './agents/gemini'
 import type { Client } from './agents/loop'
-import { log, q, sha } from './db'
+import { json, log, q, sha } from './db'
 import { FIELD, higher, money } from './labels'
 import { letGo, mustHold, Replaced, save, take, whileAlive } from './lock'
 import { broker, brokers, hazard, searchRecords } from './policy-system'
@@ -36,7 +36,7 @@ export async function addFile(id: string, name: string, bytes: Uint8Array) {
     name,
     sha(bytes),
     Buffer.from(bytes),
-    JSON.stringify(read),
+    json(read),
   ])
   return { name, sha256: sha(bytes), size: bytes.length }
 }

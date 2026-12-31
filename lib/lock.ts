@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { q } from './db'
+import { json, q } from './db'
 import { Problem, type Submission } from './types'
 
 /*
@@ -39,7 +39,7 @@ export async function whileAlive<T>(id: string, holder: string, work: () => Prom
 export async function save(s: Submission, holder: string) {
   const [saved] = await q(
     'update submissions set status=$3, stage=$4, assigned=$5, data=$6 where id=$1 and holder=$2 returning id',
-    [s.id, holder, s.status, s.stage, s.assigned, JSON.stringify(s.data)],
+    [s.id, holder, s.status, s.stage, s.assigned, json(s.data)],
   )
   if (!saved) throw new Replaced()
 }

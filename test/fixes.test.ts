@@ -537,3 +537,39 @@ test('a corrected number must be a real number, not blank or negative', async ()
   await correctFact('SUB-001', as('UA-1'), id, ' 1,250 ', 'Broker phoned')
   assert.equal((await fact('SUB-001', 'employees')).value, 1250)
 })
+
+/** A small saved email from a broker we know, for testing what arrives with it. */
+const email = (id: string, files: [string, string][], date = 'Wed, 30 Dec 2026 10:00:00 -0500') =>
+  text(
+    [
+      `From: ${brokers[0].contact} <${brokers[0].email}>`,
+      `Message-ID: <${id}@test>`,
+      `Subject: ${id}`,
+      `Date: ${date}`,
+      'Content-Type: multipart/mixed; boundary="B"',
+      '',
+      '--B',
+      'Content-Type: text/plain; charset=utf-8',
+      '',
+      'Please see attached.',
+      ...files.flatMap(([name, body]) => [
+        '--B',
+        `Content-Type: application/octet-stream; name="${name}"`,
+        `Content-Disposition: attachment; filename="${name}"`,
+        'Content-Transfer-Encoding: base64',
+        '',
+        Buffer.from(body).toString('base64'),
+      ]),
+      '--B--',
+    ].join('\r\n'),
+  )
+
+test('text the database cannot hold is cleaned, so it cannot stop an upload or break the queue', async () => {
+  const id = await receiveEmail(email('zero-bytes', [['odd.txt', 'Some\0 text']]))
+  const [{ read }] = await q(`select read from files where submission_id=$1 and name='odd.txt'`, [id])
+  assert.equal(read.text, 'Some text')
+  const halfEmoji = 'x😊'.slice(0, 2)
+  await log(id, 'Test', 'agent_intake', { trace: { seconds: 3, calls: [{ result: halfEmoji }] } })
+  assert.equal((await agentSeconds())[id], 3)
+  assert.equal((await history(id)).intact, true)
+})

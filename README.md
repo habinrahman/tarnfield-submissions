@@ -70,29 +70,29 @@ The final decision also creates one record in the policy system, with the detail
 
 ## How well the agents do
 
-We ran the real agents on all nine sample files three times on 31 December 2026, with `gemini-3.5-flash-lite`. `npm run score` compares each run with an answer key. We changed the code and prompts after runs 1 and 2, so run 3 is the current version.
+We ran the real agents on all nine sample files four times on 31 December 2026, with `gemini-3.5-flash-lite`. `npm run score` compares each run with an answer key. We made changes after each of the first three runs, so run 4 is the current version.
 
-| | Run 1 | Run 2 | Run 3 (current) |
-|---|---|---|---|
-| Quotes recommended that should not be | 0 | 0 | 0 |
-| Right next step, of 9 files | 8 | 9 | 8 |
-| Right details, of 126 | 126 | 126 | 126 |
-| Right rules and authority, of 9 files | 9 | 9 | 9 |
-| Expected findings missed | 2 | 0 | 0 |
-| Agent steps that failed | 1 | 0 | 0 |
+| | Run 1 | Run 2 | Run 3 | Run 4 (current) |
+|---|---|---|---|---|
+| Quotes recommended that should not be | 0 | 0 | 0 | 0 |
+| Right next step, of 9 files | 8 | 9 | 8 | 8 |
+| Right details, of 126 | 126 | 126 | 126 | 126 |
+| Right rules and authority, of 9 files | 9 | 9 | 9 | 9 |
+| Expected findings missed | 2 | 0 | 0 | 0 |
+| Agent steps that failed | 1 | 0 | 0 | 0 |
 
-In run 3 the agents took 14 to 63 seconds a file. At Google's paid price that is about 2 cents a file.
+In run 4 the agents took 8 to 115 seconds a file, including waits when Gemini was busy or its free limit was reached. At Google's paid price that is about 2 cents a file.
 
 What they still get wrong:
 
-- **SUB-003 changes between runs.** The rules ask for a referral. The agent said decline, then refer, then decline. The decision stays with a person who has the authority.
-- **Some points against are weak.** On SUB-001, SUB-008 and SUB-009, the case against mostly argues for the same step.
-- **Broker messages need a careful read.** The one for SUB-005 left out the signed broker of record letter. The one for SUB-006 mentioned "conflicting schedule figures on file", which hints at the other broker. Code did not catch either.
-- **Exact quotes take several tries.** Code sent answers back 14 times in run 3, mostly because a quote was not word for word.
+- **A broker message can give away the other broker's figure.** In run 4, the draft for SUB-005 quoted both totals, and one of them came from the other broker. Code checks for names and common hints, not figures. Until it does, the assistant who approves the message has to catch this.
+- **The next step can change between runs.** In run 4 the agent referred SUB-001, a clean file, because of three claims that break no rule. The first three runs said quote. SUB-003 moved between decline and refer, so code no longer lets the agent suggest declining a file the rules refer.
+- **Some points against are weak.** On SUB-008 and SUB-009, the case against only repeats the rule behind the referral.
+- **Exact quotes take several tries.** Code sent answers back 14 times in run 4, mostly because a quote was not word for word.
 
 **These scores are not proof for new files.** We made our fixes using the same nine samples, and nine is a small number. A pilot has to measure this on real submissions.
 
-The code around the agents has 66 automated tests and passed a browser run through the whole app. Both use hand-written agent answers, so they say nothing about how well the agents read.
+The code around the agents has 67 automated tests and passed a browser run through the whole app. Both use hand-written agent answers, so they say nothing about how well the agents read.
 
 ## Assumptions
 

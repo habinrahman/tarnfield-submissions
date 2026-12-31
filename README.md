@@ -89,6 +89,8 @@ flowchart TD
   classDef ai fill:#ece8f7,stroke:#54458f,color:#1b1b1b
   classDef code fill:#e3eef0,stroke:#0b5560,color:#1b1b1b
   classDef person fill:#e6f2e9,stroke:#1f6b3f,color:#1b1b1b
+  classDef start fill:#ffffff,stroke:#777777,color:#1b1b1b
+  class E start
   class A1,A2,A3 ai
   class R,S,L code
   class P1,P2 person

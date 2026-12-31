@@ -80,6 +80,7 @@ p {
 .actas {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
@@ -102,7 +103,7 @@ textarea {
 }
 .actas select {
   width: auto;
-  max-width: 300px;
+  max-width: 100%;
 }
 [readonly] {
   background: var(--ground) !important;

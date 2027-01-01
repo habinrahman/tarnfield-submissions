@@ -557,7 +557,7 @@ function Detail({ f, id, can, open }: { f: Fact; id: string; can: boolean; open:
       <dd>
         {f.value === null ? (
           <em>Not given</em>
-        ) : f.source ? (
+        ) : f.source && !f.corrected ? (
           <button
             className="plain fact"
             title={`See it in: ${nice(f.source.file).toLowerCase()}`}
@@ -575,7 +575,14 @@ function Detail({ f, id, can, open }: { f: Fact; id: string; can: boolean; open:
         )}
         {f.corrected && (
           <p className="hint">
-            Was {String(f.corrected.from ?? 'not given')}. Corrected by {f.corrected.by}: {f.corrected.reason}
+            Corrected by {f.corrected.by}: {f.corrected.reason}
+            <br />
+            Was {String(f.corrected.from ?? 'not given')}{' '}
+            {f.source && (
+              <button className="src" onClick={() => open(f.source!)}>
+                <Icon name="doc" /> {nice(f.source.file)}
+              </button>
+            )}
           </p>
         )}
         {edit && (
@@ -654,7 +661,7 @@ function Viewer({ docs, view, setView }: { docs: D[]; view: View; setView: (v: V
       b = hit?.getBoundingClientRect()
     if (!hit || !b) el.scrollTo(0, 0)
     else el.scrollBy(hit.matches('.hit') ? b.right - a.right + 16 : 0, b.top - a.top - a.height / 2)
-  }, [view, d])
+  }, [view, d?.id]) // not the document itself, which is sent again every few seconds while the agents work
   if (!d) return null
   const squash = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''),
     q = view.quote ?? '',

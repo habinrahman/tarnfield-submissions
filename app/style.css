@@ -586,6 +586,7 @@ figcaption {
 
 /* File page */
 .band {
+  margin-top: -1px; /* no hairline under the header when the screen is zoomed */
   background: var(--navy);
   color: #fff;
 }

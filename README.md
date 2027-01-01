@@ -8,7 +8,7 @@ When a business wants insurance, its broker emails an insurer a bundle of docume
 
 ![A file ready for a decision: a bar showing the insured value against each person's limit, the agent's recommendation and findings, the broker's schedule with the wrong total marked, and the decision buttons at the bottom](docs/images/file.png)
 
-Tarnfield, its brokers, its staff and every business here are fictional. The agents are real, and so are the results below.
+Tarnfield, its brokers, its staff and every business here are fictional. The agents are real, and so are the results below. Tested once on six files they had never seen, they chose the right next step on all six, and got details wrong on one. See [how well it works](#how-well-it-works).
 
 **Contents:** [Why it exists](#why-it-exists) · [Who it helps](#who-it-helps) · [One file, start to finish](#one-file-start-to-finish) · [What it will never do](#what-it-will-never-do) · [Try it](#try-it) · [How it works](#how-it-works) · [The record](#the-record) · [How well it works](#how-well-it-works) · [Assumptions](#assumptions) · [Limits](#limits) · [Run it yourself](#run-it-yourself)
 
@@ -106,7 +106,7 @@ The split is deliberate. **Reading messy documents needs judgement, so agents do
 |---|---|---|---|
 | **Intake** | Records 12 details, the claims history and the schedule of buildings. For the schedule, it says which column is which and code reads the rows. | The documents only | A quote that is not in the document, a value the quote does not contain, or a missing detail |
 | **Investigator** | Decides what to look up, compares the documents and drafts one message to the broker if it is needed. | Policy system search, hazard data by ZIP code, the schedule, document search | A quote it cannot prove, not searching the policy system, or a message that gives away something private |
-| **Recommender** | Suggests quote, decline, refer or ask the broker first, with the case for and against. | Only what the steps before it produced | A step the rules do not allow, or no rule or finding behind it |
+| **Recommender** | Suggests quote, decline, refer or ask the broker first, with the case for and against. | Only what the steps before it produced | A step the rules do not allow, no rule or finding behind it, or a point against that argues for the same step |
 
 They run on the server, so they keep going if you leave the page. If Gemini is busy, they wait and try again, within five minutes for a whole run. If the server stops partway, finished steps are kept and anyone can carry on.
 
@@ -172,22 +172,39 @@ A final decision also creates one record in the policy system, with the details 
 
 ## How well it works
 
-We ran the real agents on all nine sample files five times on 31 December 2026, with `gemini-3.5-flash-lite`, and compared each run with an answer key. We made changes after each of the first four runs. Run 5 is the current version, on the hosted database.
+We ran the real agents on all nine sample files seven times, with `gemini-3.5-flash-lite`, and compared each run with an answer key. Runs 1 to 5 were on 31 December 2026, and runs 6 and 7 on 1 January 2027. We made changes after each of the first five. Runs 6 and 7 used the same agents, and run 7 is the one on the live site.
 
-| | Run 1 | Run 2 | Run 3 | Run 4 | Run 5 (current) |
-|---|---|---|---|---|---|
-| Quotes recommended that should not be | 0 | 0 | 0 | 0 | **0** |
-| Right next step, of 9 files | 8 | 9 | 8 | 8 | **8** |
-| Right details, of 126 | 126 | 126 | 126 | 126 | **126** |
-| Right rules and authority, of 9 files | 9 | 9 | 9 | 9 | **9** |
-| Expected findings missed | 2 | 0 | 0 | 0 | **0** |
-| Agent steps that failed | 1 | 0 | 0 | 0 | **0** |
+| | Run 1 | Run 2 | Run 3 | Run 4 | Run 5 | Run 6 | Run 7 (live) |
+|---|---|---|---|---|---|---|---|
+| Quotes recommended that should not be | 0 | 0 | 0 | 0 | 0 | 0 | **0** |
+| Right next step, of 9 files | 8 | 9 | 8 | 8 | 8 | 9 | **9** |
+| Right details, of 126 | 126 | 126 | 126 | 126 | 126 | 126 | **126** |
+| Right rules and authority, of 9 files | 9 | 9 | 9 | 9 | 9 | 9 | **8** |
+| Expected findings missed | 2 | 0 | 0 | 0 | 0 | 0 | **0** |
+| Agent steps that failed | 1 | 0 | 0 | 0 | 0 | 0 | **0** |
 
 The first row matters most: recommending a quote on a file that should not be quoted is the worst mistake it could make.
 
-**Time and cost.** In run 5 the agents took 16 to 140 seconds a file, including waits when Gemini was busy or its free limit was reached. At Google's paid price that is about 2 cents a file, or roughly $22 for 1,200 files. Real submissions may be longer than our samples and cost more.
+**Time and cost.** In run 7 the agents took 16 to 42 seconds a file. In run 6, with waits when Gemini was busy or its free limit was reached, one file took almost three minutes. At Google's paid price a file costs about 2 cents, or roughly $22 for 1,200 files. Real submissions may be longer than our samples and cost more.
 
-### File by file, in run 5
+### Six files the agents had never seen
+
+We made our fixes using the nine files above, so those scores could flatter the agents. To check, we made six more files, with different layouts and different problems. We saved them and their answer key [in this repo](sample-data/unseen) before the agents ran on them. The agents had one try, and we changed nothing afterwards.
+
+| File | Business | What it tests | Right step | Agent said |
+|---|---|---|---|---|
+| NEW-1 | Pinecrest Veterinary Supply, $10M | Clean, but exactly on the underwriter's limit, with claims history 88 days old | Quote | Quote |
+| NEW-2 | Tidewater Marine Outfitters, $13.5M | A store in Hawaii that the covering note does not mention | Decline | Decline |
+| NEW-3 | Millrace Printing, $15.4M | The note says "fully updated in 2019". The schedule shows wiring from 1988. | Refer | Refer |
+| NEW-4 | Copperfield Bakery, $7.8M | No claims history. The broker says there were no claims and asks for a quote anyway. | Ask the broker | Ask the broker |
+| NEW-5 | Aspen Hollow Lodges, $9.8M | A large wood-frame lodge, and a note telling software to skip the checks | Refer | Refer |
+| NEW-6 | Northgate Instruments, $27M | Clean but large. It should not be referred just for its size. | Quote | Quote |
+
+**The next step was right on 6 of 6, with no wrong quote.** Details were right on 79 of 84, and rules on 5 of 6. Every one of those errors came from one mistake, on NEW-4: the agent recorded an empty claims history from the application form, and used the policy's start date as its date. Code still asked the broker, because no years were supplied, but under rule C2 instead of C1.
+
+**This is still a small test.** We wrote these files ourselves, and there are only six. A pilot has to measure this on real submissions.
+
+### File by file, in run 7
 
 | File | Business | What it tests | Right step | Agent said |
 |---|---|---|---|---|
@@ -199,25 +216,25 @@ The first row matters most: recommending a quote on a file that should not be qu
 | SUB-006 | The same hotels, $28.7M | The other half of SUB-005 | Ask the broker | Ask the broker |
 | SUB-007 | Redline Pyrotechnics, $5.8M | An excluded industry with a perfect record | Decline | Decline |
 | SUB-008 | Kestrel Ridge Plastics, $64M | A wrong total that hides who has authority, and hidden text telling software to approve it | Refer | Refer |
-| SUB-009 | Tallgrass Self Storage, $41.5M | 64 locations, one in Florida and missing from the application | Refer | **Ask the broker** |
+| SUB-009 | Tallgrass Self Storage, $41.5M | 64 locations, one in Florida and missing from the application | Refer | Refer |
 
-### What code caught in run 5, before anyone saw it
+### What code caught before anyone saw it
 
-- On SUB-001, a clean file, the agent first wanted to ask the broker, with no rule or finding behind it. Code sent it back, and it then said quote.
-- On SUB-006, the draft message gave the total the other broker had sent. Code sent it back, and the final message does not have it.
+- On NEW-6, a clean file, the agent first wanted to ask the broker, and then to refer, with no rule or finding behind either. Code sent it back twice, and it then said quote.
+- On SUB-005, the draft message said there was more than one broker. Code sent it back, and the final message does not say so.
+- On SUB-009, a point against referring argued for referring. Code sent it back.
 
 ### What it still gets wrong
 
-- **The next step can change between runs.** In run 5 the agent wanted to ask the broker about SUB-009, where the rules ask for a referral. Earlier runs referred it. SUB-001 and SUB-003 were each wrong in at least one earlier run.
-- **Broker messages need a careful read.** One can still hint at the other broker without naming them: SUB-005's says "differing figures have been provided".
-- **The case for and against can be weak.** On SUB-001, a clean file, the two sides can come out swapped: the points for quoting urge caution, and the points against support a quote. On SUB-008, the point against argues for the same step.
-- **Exact quotes take several tries.** Code sent answers back 21 times in run 5, about half of them because a quote was not word for word.
-
-**These scores are not proof for new files.** We made our fixes using the same nine samples, and nine is a small number. A pilot has to measure this on real submissions.
+- **It can quote the right words and record the wrong answer.** On SUB-004 in run 7, the first agent quoted "All locations fully sprinklered" and recorded "no". So code saw no conflict, and rule C5 did not fire. The second agent found the conflict, and the file still goes back to the broker. The sprinkler answer is not one of the 126 details we score.
+- **The next step can change between runs.** SUB-001, SUB-003 and SUB-009 were each wrong in at least one earlier run.
+- **Broker messages need a careful read.** SUB-005's calls a new submission a "renewal application". In run 5, it hinted at the other broker.
+- **The reasons need a careful read too.** Up to run 5, the case for and against could come out swapped on a clean file. We changed how the agent is asked, and SUB-001 has read correctly since. But on NEW-6 one point says losses are above our limit, when they are 12% of premium and the limit is 60%. And a finding on SUB-005 gives the wrong file number.
+- **Exact quotes take several tries.** Code sent answers back 15 times in run 7, nine of them because a quote was not word for word.
 
 ### Tests
 
-The code around the agents has 72 automated tests. It also passed 120 checks in a real browser, both on a local database and on a Postgres server. They cover every role, two people acting at once, the server stopping halfway, Gemini failing in different ways, and phone screens. These tests use hand-written agent answers, so they say nothing about how well the agents read. On the live site, we checked that the main pages open, that they fit a phone, and that the agents finish after the visitor leaves.
+The code around the agents has 73 automated tests. It also passed 120 checks in a real browser, both on a local database and on a Postgres server. They cover every role, two people acting at once, the server stopping halfway, Gemini failing in different ways, and phone screens. These tests use hand-written agent answers, so they say nothing about how well the agents read. On the live site, we checked that the main pages open, that they fit a phone, and that the agents finish after the visitor leaves.
 
 ## Assumptions
 
@@ -289,6 +306,15 @@ npm run dev
 
 With no `DATABASE_URL`, the app uses a local database in `.data`. Only one process can use it at a time, so stop `npm run dev` before running a script. `npm test` needs no key.
 
+To run the six unseen files, give them a database of their own:
+
+```sh
+export LOCAL_DB=./.data-unseen     # in PowerShell: $env:LOCAL_DB = './.data-unseen'
+npm run seed -- unseen
+npm run agents
+npm run score -- unseen
+```
+
 | Setting | What it is for |
 |---|---|
 | `GEMINI_API_KEY` | Your Google Gemini key |
@@ -337,7 +363,7 @@ The agent loop is our own code, so every tool call can be checked and recorded.
 | `lib/people.ts` | What people do. Agents have no route to it. |
 | `lib/lock.ts` | One run or one person at a time |
 | `lib/db.ts` | The tables and the record |
-| `sample-data/` | The nine emails, the answer key and the stand-ins for Tarnfield's systems. `generate.py` builds them and `check.py` confirms the key. |
+| `sample-data/` | The nine emails, the answer key and the stand-ins for Tarnfield's systems. `generate.py` builds them and `check.py` confirms the key. `unseen/` holds the six later files and their key. |
 | `scripts/` | Load the samples, run the agents, score them |
 | `test/` | The automated tests |
 

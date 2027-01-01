@@ -210,7 +210,7 @@ The first row matters most: recommending a quote on a file that should not be qu
 
 - **The next step can change between runs.** In run 5 the agent wanted to ask the broker about SUB-009, where the rules ask for a referral. Earlier runs referred it. SUB-001 and SUB-003 were each wrong in at least one earlier run.
 - **Broker messages need a careful read.** One can still hint at the other broker without naming them: SUB-005's says "differing figures have been provided".
-- **Some points against are weak.** On SUB-001 and SUB-008, the case against mostly argues for the same step.
+- **The case for and against can be weak.** On SUB-001, a clean file, the two sides can come out swapped: the points for quoting urge caution, and the points against support a quote. On SUB-008, the point against argues for the same step.
 - **Exact quotes take several tries.** Code sent answers back 21 times in run 5, about half of them because a quote was not word for word.
 
 **These scores are not proof for new files.** We made our fixes using the same nine samples, and nine is a small number. A pilot has to measure this on real submissions.

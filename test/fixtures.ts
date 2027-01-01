@@ -2,6 +2,15 @@ import { getDocs, runNext } from '../lib/pipeline'
 import { scripted } from './scripted'
 /** Hand-written agent answers for the sample submissions, so tests and screenshots need no API key. */
 const letters = 'ABCDEFGHIJKLMNOPQ'
+/** Hands in a recommendation the way the agent does: every opposing point names the other step it argues for. */
+export const submit = (r: any): [string, unknown] => {
+  const { for: why_this_step, against, ...rest } = r,
+    other = r.step === 'refer' ? 'decline' : 'refer'
+  return [
+    'submit_recommendation',
+    { ...rest, why_this_step, why_another_step: against.map((p: any) => ({ step: other, ...p })) },
+  ]
+}
 export async function intakeScript(id: string) {
   const docs = await getDocs(id),
     text = (n: string) => docs.find((d) => d.name === n)!.read.text,
@@ -355,5 +364,5 @@ export async function play(id: string, from: 'intake' | 'investigate' = 'intake'
       [['submit_findings', { findings: c.findings, broker_message: c.message }]],
     ]),
   )
-  return runNext(id, scripted([[['submit_recommendation', c.rec]]]))
+  return runNext(id, scripted([[submit(c.rec)]]))
 }

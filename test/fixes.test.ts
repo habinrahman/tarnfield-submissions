@@ -12,7 +12,7 @@ const { evaluate } = await import('../lib/rules')
 const { history, log, q } = await import('../lib/db')
 const { differs, took, tooBig } = await import('../lib/labels')
 const { broker, brokers, staff } = await import('../lib/policy-system')
-const { CASES, intakeScript, play } = await import('./fixtures')
+const { CASES, intakeScript, play, submit } = await import('./fixtures')
 const { scripted } = await import('./scripted')
 
 const dir = 'sample-data/submissions/',
@@ -304,16 +304,13 @@ async function allAgents(...ids: string[]) {
                   ],
                 ]
             : [
-                [
-                  'submit_recommendation',
-                  {
-                    step: seen.includes('D1') ? 'refer' : 'quote',
-                    summary: 'Test.',
-                    for: [{ text: 'Test.', refs: seen.includes('D1') ? ['D1'] : refs }],
-                    against: [{ text: 'Test.', refs }],
-                    unknowns: [],
-                  },
-                ],
+                submit({
+                  step: seen.includes('D1') ? 'refer' : 'quote',
+                  summary: 'Test.',
+                  for: [{ text: 'Test.', refs: seen.includes('D1') ? ['D1'] : refs }],
+                  against: [{ text: 'Test.', refs }],
+                  unknowns: [],
+                }),
               ]
         return scripted([calls]).messages.create(body)
       },
@@ -470,6 +467,26 @@ test('when two brokers sent the business, the draft must ask for the signed lett
   assert.match(JSON.stringify(agent.sent[2].messages.at(-1)), /must ask for a signed broker of record letter/)
   assert.equal((await get('SUB-005')).data.message!.body, good)
 })
+test('a point against must argue for a different step', async () => {
+  await runNext('SUB-008', scripted(await intakeScript('SUB-008')))
+  const c = CASES['SUB-008'],
+    search: [string, unknown] = ['search_policy_system', { fein: null, name: 'Kestrel' }]
+  await runNext(
+    'SUB-008',
+    scripted([[search], [['submit_findings', { findings: c.findings, broker_message: c.message }]]]),
+  )
+  // What the model really did on 31 December 2026: "against" a referral, it gave the rule that asks for one.
+  const same = {
+    ...c.rec,
+    against: [{ step: 'refer', text: 'The industry must be referred.', refs: ['A2'] }],
+  }
+  const agent = scripted([[submit(same)], [submit(c.rec)]])
+  await runNext('SUB-008', agent)
+  assert.match(JSON.stringify(agent.sent[1].messages.at(-1)), /must argue for a different step/)
+  const r = (await get('SUB-008')).data.recommendation!
+  assert.deepEqual(Object.keys(r.against[0]).sort(), ['refs', 'text'])
+  assert.ok(r.for.length)
+})
 test('anything except a quote needs a rule result or a finding behind it', async () => {
   const toRecommend = async (id: string, findings: unknown[]) => {
     await runNext(id, scripted(await intakeScript(id)))
@@ -477,10 +494,7 @@ test('anything except a quote needs a rule result or a finding behind it', async
     await runNext(id, scripted([[search], [['submit_findings', { findings, broker_message: null }]]]))
   }
   const answer = (step: string, ...refs: string[]): [string, unknown][] => [
-    [
-      'submit_recommendation',
-      { ...CASES['SUB-001'].rec, step, for: [{ text: 'Three claims in five years.', refs }] },
-    ],
+    submit({ ...CASES['SUB-001'].rec, step, for: [{ text: 'Three claims in five years.', refs }] }),
   ]
   // What the model really did to this clean file on 31 December 2026.
   await toRecommend('SUB-001', [])
@@ -830,10 +844,7 @@ test('the agent cannot suggest declining a file the rules refer, even with block
       ],
     ]),
   )
-  const agent = scripted([
-    [['submit_recommendation', { ...c.rec, step: 'decline' }]],
-    [['submit_recommendation', c.rec]],
-  ])
+  const agent = scripted([[submit({ ...c.rec, step: 'decline' })], [submit(c.rec)]])
   await runNext('SUB-003', agent)
   assert.match(JSON.stringify(agent.sent[1].messages.at(-1)), /do not allow .*decline.*refer, clarify/)
   assert.equal((await get('SUB-003')).data.recommendation!.step, 'refer')

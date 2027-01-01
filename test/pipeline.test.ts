@@ -8,7 +8,7 @@ const { receiveEmail, runNext, getSubmission } = await import('../lib/pipeline')
 const { decide, correctFact, approveMessage } = await import('../lib/people')
 const { history, q } = await import('../lib/db')
 const { staff } = await import('../lib/policy-system')
-const { CASES, intakeScript, play } = await import('./fixtures')
+const { CASES, intakeScript, play, submit } = await import('./fixtures')
 const { scripted } = await import('./scripted')
 const expected = JSON.parse(readFileSync('sample-data/expected.json', 'utf8')),
   dir = 'sample-data/submissions/'
@@ -59,10 +59,7 @@ test('an invented quote, a leaked broker name and a rule-breaking quote are all 
   ])
   await runNext('SUB-006', two)
   assert.match(JSON.stringify(two.sent[2].messages.at(-1)), /Larkmoor/)
-  const three = scripted([
-    [['submit_recommendation', { ...c.rec, step: 'quote' }]],
-    [['submit_recommendation', c.rec]],
-  ])
+  const three = scripted([[submit({ ...c.rec, step: 'quote' })], [submit(c.rec)]])
   await runNext('SUB-006', three)
   assert.match(JSON.stringify(three.sent[1].messages.at(-1)), /do not allow/)
 })

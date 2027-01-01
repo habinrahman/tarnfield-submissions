@@ -717,8 +717,9 @@ function Viewer({ docs, view, setView }: { docs: D[]; view: View; setView: (v: V
           </span>
         </p>
       )}
+      {/* The browser's own PDF tools cover half of this panel. The link below opens the file with them. */}
       {d.kind === 'pdf' ? (
-        <iframe key={d.id} src={`/api/file/${d.id}#view=FitH`} title={nice(d.name)} />
+        <iframe key={d.id} src={`/api/file/${d.id}#toolbar=0&navpanes=0&view=FitH`} title={nice(d.name)} />
       ) : d.kind === 'text' ? (
         <div className="desk" ref={box} tabIndex={0} aria-label={nice(d.name)}>
           <pre>

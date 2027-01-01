@@ -217,7 +217,7 @@ The first row matters most: recommending a quote on a file that should not be qu
 
 ### Tests
 
-The code around the agents has 72 automated tests. It also passed 120 checks in a real browser on a local database. An earlier set of 114 passed on a Postgres server, before the screens were redesigned. They cover every role, two people acting at once, the server stopping halfway, Gemini failing in different ways, and phone screens. These tests use hand-written agent answers, so they say nothing about how well the agents read. On the live site, we checked that the main pages open, that they fit a phone, and that the agents finish after the visitor leaves.
+The code around the agents has 72 automated tests. It also passed 120 checks in a real browser, both on a local database and on a Postgres server. They cover every role, two people acting at once, the server stopping halfway, Gemini failing in different ways, and phone screens. These tests use hand-written agent answers, so they say nothing about how well the agents read. On the live site, we checked that the main pages open, that they fit a phone, and that the agents finish after the visitor leaves.
 
 ## Assumptions
 

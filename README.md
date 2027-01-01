@@ -40,7 +40,7 @@ There is a second reason. Regulators and auditors pick files at random and ask w
 
 We have not measured time saved. That needs a pilot, and [what it should measure](#what-a-pilot-should-measure) is listed below.
 
-![An underwriter's queue: the file to open first is largest, with its insured value shown against each person's limit, then files waiting for someone else](docs/images/queue.png)
+![A senior underwriter's queue: the file to open first is largest, with its insured value shown against each person's limit, then files waiting for someone else](docs/images/queue.png)
 
 ## One file, start to finish
 
@@ -159,7 +159,7 @@ Code also finds wrong totals, losses that do not match, two brokers giving diffe
 
 ## The record
 
-![The record for one file: what was recommended and whether it is decided, then every step in order, whether the record is intact, and the documents with their fingerprints](docs/images/record.png)
+![The record for one file: what was recommended, what was decided, by whom and why, then every step in order, whether the record is intact, and the documents with their fingerprints](docs/images/record.png)
 
 Each record opens with the answer: what the agents recommended, what was decided, by whom and why. Below that is the evidence.
 

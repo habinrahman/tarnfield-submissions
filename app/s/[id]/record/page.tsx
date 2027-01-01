@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { history, q } from '@/lib/db'
+import { Icon, type IconName } from '@/app/icons'
 import { EVENT, FIELD, LEVEL, money, STEP, time } from '@/lib/labels'
 import { getSubmission } from '@/lib/pipeline'
 import { broker } from '@/lib/policy-system'
@@ -14,12 +15,17 @@ export default async function Record({ params }: { params: Promise<{ id: string 
     ])
   const name = s.data.facts.find((f) => f.field === 'insured')?.value ?? s.subject
   return (
-    <article className="record">
+    <article className="page record">
       <div className="head">
         <div>
+          <p className="crumb">
+            <Link href={`/s/${s.id}`}>
+              <Icon name="back" /> Back to the submission
+            </Link>
+          </p>
           <h1>Record for {name}</h1>
           <p>
-            {s.id}, from {broker(s.broker_id)?.name}. <Link href={`/s/${s.id}`}>Back to the submission</Link>
+            {s.id}, from {broker(s.broker_id)?.name}.
           </p>
         </div>
         <div className="right">
@@ -27,37 +33,72 @@ export default async function Record({ params }: { params: Promise<{ id: string 
           <a href={`/api/record/${s.id}`}>Download as data (JSON)</a>
         </div>
       </div>
-      <p className={intact ? 'note good' : 'note bad'}>
-        {intact
-          ? `All ${events.length} entries are intact. Each one is locked to the entry before it, so a later change would show here.`
-          : 'This record has been altered. At least one entry no longer matches the chain.'}
-      </p>
-      <h2>Documents used</h2>
-      <ul className="files">
-        {files.map((f) => (
-          <li key={f.id}>
-            <a href={`/api/file/${f.id}`}>{f.name}</a>
-            {f.superseded ? ' (replaced later)' : ''}
-            <br />
-            <code>{f.sha256}</code>
-          </li>
-        ))}
-      </ul>
-      <h2>What happened</h2>
-      <ol className="timeline">
-        {events.map((e) => (
-          <li key={e.n}>
-            <h3>{EVENT[e.kind] ?? e.kind}</h3>
-            <p className="hint">
-              {e.actor}, {time(e.at)}
-            </p>
-            <Entry kind={e.kind} p={e.payload} />
-          </li>
-        ))}
-      </ol>
+      <div className="cols">
+        <section>
+          <h2>What happened</h2>
+          <ol className="timeline">
+            {events.map((e) => (
+              <li key={e.n} className={BY_A_PERSON.includes(e.kind) ? 'person' : ''}>
+                <span className="node">
+                  <Icon name={e.kind === 'decision' ? e.payload.choice : (ICON[e.kind] ?? 'doc')} />
+                </span>
+                <div>
+                  <h3>{EVENT[e.kind] ?? e.kind}</h3>
+                  <p className="hint">
+                    {e.actor}, {time(e.at)}
+                  </p>
+                  <Entry kind={e.kind} p={e.payload} />
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <div className="side">
+          <p className={intact ? 'intact' : 'note bad'}>
+            {intact && <Icon name="lock" />}
+            <span>
+              {intact ? (
+                <>
+                  <strong>All {events.length} entries are intact.</strong> Each one is locked to the entry
+                  before it, so a later change would show here.
+                </>
+              ) : (
+                'This record has been altered. At least one entry no longer matches the chain.'
+              )}
+            </span>
+          </p>
+          <section>
+            <h2>Documents used</h2>
+            <ul className="files">
+              {files.map((f) => (
+                <li key={f.id}>
+                  <Icon name="doc" />
+                  <div>
+                    <a href={`/api/file/${f.id}`}>{f.name}</a>
+                    {f.superseded ? ' (replaced later)' : ''}
+                    <code>{f.sha256}</code>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      </div>
     </article>
   )
 }
+const ICON: Record<string, IconName> = {
+  received: 'mail',
+  copied: 'mail',
+  agent_investigate: 'search',
+  agent_recommend: 'queue',
+  agent_failed: 'decline',
+  rules_changed: 'record',
+  fact_corrected: 'edit',
+  broker_message_approved: 'mail',
+  policy_record_created: 'record',
+}
+const BY_A_PERSON = ['decision', 'broker_message_approved', 'fact_corrected', 'file_added', 'copied']
 const DOLLARS = ['revenue', 'total_insured_value', 'largest_location', 'total_incurred', 'total_premium']
 const filed = (k: string, v: any) =>
   v === null || v === '' ? 'None' : DOLLARS.includes(k) ? money(v) : String(v)

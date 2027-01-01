@@ -1,8 +1,10 @@
 'use client'
 import Link from 'next/link'
-import { useActionState, useState } from 'react'
+import { useActionState, useEffect, useRef, useState } from 'react'
 import { copyAction, correctAction, decideAction, documentAction, messageAction } from '@/app/actions'
 import { checkSize, keepText, NO_REAL_DOCS, Note, RunAgents } from '@/app/forms'
+import { Chip, Icon, type IconName } from '@/app/icons'
+import { Ruler } from '@/app/ruler'
 import { day, differs, FIELD, LEVEL, LEVELS, MAX_MB, money, STATUS, STEP, time, took } from '@/lib/labels'
 import type { Fact, Source, Staff, Submission } from '@/lib/types'
 
@@ -59,7 +61,10 @@ export function Workspace({
     r = d.recommendation,
     fresh = s.stage === 'done' && !d.stale,
     closed = s.status === 'quoted' || s.status === 'declined'
-  const [view, setView] = useState<View>({ file: docs[0]?.name })
+  // Opens on the evidence for the first finding, so the document beside the recommendation is the one that matters.
+  const [view, setView] = useState<View>(
+    () => d.findings[0]?.sources.find((x) => docs.some((y) => y.name === x.file)) ?? { file: docs[0]?.name },
+  )
   const open = (v: View) => {
     setView(v)
     if (window.innerWidth < 1000) document.getElementById('viewer')?.scrollIntoView({ behavior: 'smooth' })
@@ -67,7 +72,7 @@ export function Workspace({
   const Src = ({ x }: { x: Source }) =>
     docs.some((y) => y.name === x.file) ? (
       <button type="button" className="src" onClick={() => open(x)}>
-        {nice(x.file)}
+        <Icon name="doc" /> {nice(x.file)}
       </button>
     ) : (
       <span className="src off" title={x.quote}>
@@ -78,13 +83,13 @@ export function Workspace({
     if (id === 'losses' && d.losses)
       return (
         <button type="button" className="src" onClick={() => open({ file: d.losses!.file })}>
-          Claims history
+          <Icon name="doc" /> Claims history
         </button>
       )
     if (id === 'schedule' && d.schedule)
       return (
         <button type="button" className="src" onClick={() => open({ file: d.schedule!.file })}>
-          Schedule
+          <Icon name="doc" /> Schedule
         </button>
       )
     const f = d.facts.find((x) => x.id === id)
@@ -103,6 +108,21 @@ export function Workspace({
       </a>
     ) : null
   }
+  const Points = ({ title, list }: { title: string; list: { text: string; refs: string[] }[] }) => (
+    <div>
+      <h3>{title}</h3>
+      <ul>
+        {list.map((p, i) => (
+          <li key={i}>
+            {p.text}{' '}
+            {p.refs.map((x) => (
+              <Ref key={x} id={x} />
+            ))}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
   const insured = d.facts.find((f) => f.field === 'insured')?.value ?? s.subject,
     start = d.facts.find((f) => f.field === 'effective_date')?.value
   const level = d.rules && LEVELS.indexOf(d.rules.authority),
@@ -110,27 +130,35 @@ export function Workspace({
     needed = Math.max(level ?? 0, s.status === 'referred' ? LEVELS.indexOf(s.assigned) : 0)
   return (
     <>
-      <div className="head">
-        <div>
-          <h1>{insured}</h1>
-          <p>
-            {s.id}, from {broker.contact} at {broker.name}. Received {time(s.received)}.
-            {start ? ` Cover starts ${day(String(start))}.` : ''}
-            {s.copy_of ? ` Fresh copy of ${s.copy_of}.` : ''}
-          </p>
-        </div>
-        <div className="right">
-          <span className="status">
-            {s.status === 'ready' && !fresh ? 'Out of date' : STATUS[s.status]}
-            {s.status === 'referred' ? ` to ${LEVEL[s.assigned]}` : ''}
-          </span>
-          <Link href={`/s/${s.id}/record`}>Open the full record</Link>
+      <div className="band">
+        <div className="head">
+          <div>
+            <p className="crumb">
+              <Link href="/">
+                <Icon name="back" /> Queue
+              </Link>
+              <Link href={`/s/${s.id}/record`}>
+                <Icon name="record" /> Open the full record
+              </Link>
+            </p>
+            <h1>{insured}</h1>
+            <p>
+              <span className="status">
+                {s.status === 'ready' && !fresh ? 'Out of date' : STATUS[s.status]}
+                {s.status === 'referred' ? ` to ${LEVEL[s.assigned]}` : ''}
+              </span>{' '}
+              {s.id}, from {broker.contact} at {broker.name}. Received {time(s.received)}.
+              {start ? ` Cover starts ${day(String(start))}.` : ''}
+              {s.copy_of ? ` Fresh copy of ${s.copy_of}.` : ''}
+            </p>
+          </div>
+          {d.schedule && d.rules && <Ruler schedule={d.schedule} authority={d.rules.authority} />}
         </div>
       </div>
-      <div className="split">
+      <div className="page split">
         <div className="work">
           {!closed && !fresh && (
-            <section className="panel">
+            <section className="paused">
               <h2>{r ? 'The recommendation is out of date' : 'Preparing this submission'}</h2>
               {d.stale && <p>{d.stale}. Nobody can decide until the agents have looked again.</p>}
               <RunAgents
@@ -145,6 +173,7 @@ export function Workspace({
           {decisions.map((x) => (
             <section key={x.at} className={`decided ${x.choice}`}>
               <h2>
+                <Icon name={x.choice as IconName} />
                 {x.choice === 'refer'
                   ? `Referred to ${x.referred_to}`
                   : STATUS[x.choice === 'quote' ? 'quoted' : 'declined']}
@@ -160,62 +189,12 @@ export function Workspace({
           ))}
           {r && (
             <section className={`rec ${r.step} ${fresh ? '' : 'old'}`}>
-              <h2>Agent recommendation: {STEP[r.step].toLowerCase()}</h2>
+              <h2>
+                <Icon name={r.step} /> Agent recommendation: {STEP[r.step].toLowerCase()}
+              </h2>
               <p className="summary">{r.summary}</p>
               <p className="hint">The agents took {took(seconds)} to prepare this.</p>
-              <div className="sides">
-                <div>
-                  <h3>For</h3>
-                  <ul>
-                    {r.for.map((p, i) => (
-                      <li key={i}>
-                        {p.text}{' '}
-                        {p.refs.map((x) => (
-                          <Ref key={x} id={x} />
-                        ))}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div>
-                  <h3>Against</h3>
-                  <ul>
-                    {r.against.map((p, i) => (
-                      <li key={i}>
-                        {p.text}{' '}
-                        {p.refs.map((x) => (
-                          <Ref key={x} id={x} />
-                        ))}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-              {r.unknowns.length > 0 && (
-                <>
-                  <h3>Not known</h3>
-                  <ul>
-                    {r.unknowns.map((u) => (
-                      <li key={u}>{u}</li>
-                    ))}
-                  </ul>
-                </>
-              )}
             </section>
-          )}
-          {fresh && !closed && mineLevel >= 0 && (
-            <Decide
-              key={s.status}
-              id={s.id}
-              canQuote={mineLevel >= needed}
-              needed={LEVEL[LEVELS[needed]]}
-              canRefer={user.role !== 'cuo'}
-              canAct={s.status !== 'referred' || mineLevel >= LEVELS.indexOf(s.assigned)}
-              referredTo={LEVEL[s.assigned]}
-              step={r!.step}
-              goesAgainst={(x) => differs(x, r!.step, mineLevel, needed)}
-              letterFrom={d.rules!.hits.some((h) => h.id === 'D1') ? broker.name : null}
-            />
           )}
           {d.message && (
             <Message
@@ -226,6 +205,66 @@ export function Workspace({
               sent={messages.at(-1)}
               can={fresh && !closed && user.role !== 'compliance'}
             />
+          )}
+          {s.stage !== 'intake' && d.rules && (
+            <section>
+              <h2>Findings {d.findings.length > 0 && <span className="count">{d.findings.length}</span>}</h2>
+              {d.findings.length ? (
+                <ul className="rows">
+                  {d.findings.map((f) => (
+                    <li key={f.id} id={f.id}>
+                      <span className={`sev ${f.severity}`}>
+                        {f.severity === 'blocker'
+                          ? 'Must settle'
+                          : f.severity === 'important'
+                            ? 'Important'
+                            : 'Note'}
+                      </span>
+                      <div>
+                        <div className="title">
+                          <strong>{f.title}</strong>
+                          <span className="from">
+                            {f.found_by === 'check' && <span className="hint">Found by code.</span>}
+                            {f.sources.map((x, i) => (
+                              <Src key={i} x={x} />
+                            ))}
+                            {f.see && <Link href={`/s/${f.see}`}>Open {f.see}</Link>}
+                          </span>
+                        </div>
+                        <p>{f.detail}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>
+                  {s.stage === 'investigate'
+                    ? 'Not investigated yet.'
+                    : 'The investigator found nothing to add.'}
+                </p>
+              )}
+            </section>
+          )}
+          {r && (
+            <section className="why">
+              <h2>Reasons</h2>
+              <div className="sides">
+                <Points title="For" list={r.for} />
+                <div>
+                  <Points title="Against" list={r.against} />
+                  {r.unknowns.length > 0 && (
+                    <>
+                      <h3>Not known</h3>
+                      <ul>
+                        {r.unknowns.map((u) => (
+                          <li key={u}>{u}</li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </div>
+              </div>
+            </section>
           )}
           {d.rules && (
             <section>
@@ -242,11 +281,10 @@ export function Workspace({
                 <ul className="rows">
                   {d.rules.hits.map((h) => (
                     <li key={h.id} id={h.id}>
-                      <span className={`step ${h.outcome}`}>{STEP[h.outcome]}</span>
-                      <span>
-                        <strong>{h.name}</strong> ({h.id})<br />
-                        {h.why}
-                      </span>
+                      <Chip step={h.outcome} />
+                      <div>
+                        <strong>{h.name}</strong> ({h.id})<p>{h.why}</p>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -255,45 +293,10 @@ export function Workspace({
               )}
             </section>
           )}
-          {s.stage !== 'intake' && d.rules && (
-            <section>
-              <h2>Findings</h2>
-              {d.findings.length ? (
-                <ul className="rows">
-                  {d.findings.map((f) => (
-                    <li key={f.id} id={f.id}>
-                      <span className={`sev ${f.severity}`}>
-                        {f.severity === 'blocker'
-                          ? 'Must settle'
-                          : f.severity === 'important'
-                            ? 'Important'
-                            : 'Note'}
-                      </span>
-                      <span>
-                        <strong>{f.title}</strong>
-                        <br />
-                        {f.detail}{' '}
-                        {f.sources.map((x, i) => (
-                          <Src key={i} x={x} />
-                        ))}
-                        {f.see && <Link href={`/s/${f.see}`}>Open {f.see}</Link>}
-                        {f.found_by === 'check' && <span className="hint"> Found by code.</span>}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p>
-                  {s.stage === 'investigate'
-                    ? 'Not investigated yet.'
-                    : 'The investigator found nothing to add.'}
-                </p>
-              )}
-            </section>
-          )}
           {d.facts.length > 0 && (
             <section>
               <h2>Details from the application</h2>
+              <p className="hint">Click a value to see it in the document.</p>
               <dl>
                 {d.facts.map((f) => (
                   <Detail
@@ -317,7 +320,7 @@ export function Workspace({
                   className="src"
                   onClick={() => open({ file: d.losses!.file, check: d.losses!.check })}
                 >
-                  Claims history
+                  <Icon name="doc" /> Claims history
                 </button>
                 {d.losses.check === 'scan' && ' Read from a scan, so check the figures by eye.'}
               </p>
@@ -336,7 +339,7 @@ export function Workspace({
                     <tbody>
                       {d.losses.claims.map((c, i) => (
                         <tr key={i}>
-                          <td>{day(c.date)}</td>
+                          <td className="date">{day(c.date)}</td>
                           <td>{c.line}</td>
                           <td>{c.description}</td>
                           <td className="n">{money(c.incurred)}</td>
@@ -392,11 +395,27 @@ export function Workspace({
               </div>
             </section>
           )}
-          {!closed && user.role !== 'compliance' && <AddDoc id={s.id} />}
-          <FreshCopy id={s.id} />
+          <div className="extras">
+            {!closed && user.role !== 'compliance' && <AddDoc id={s.id} />}
+            <FreshCopy id={s.id} />
+          </div>
         </div>
         <Viewer docs={docs} view={view} setView={setView} />
       </div>
+      {fresh && !closed && mineLevel >= 0 && (
+        <Decide
+          key={s.status}
+          id={s.id}
+          canQuote={mineLevel >= needed}
+          needed={LEVEL[LEVELS[needed]]}
+          canRefer={user.role !== 'cuo'}
+          canAct={s.status !== 'referred' || mineLevel >= LEVELS.indexOf(s.assigned)}
+          referredTo={LEVEL[s.assigned]}
+          step={r!.step}
+          goesAgainst={(x) => differs(x, r!.step, mineLevel, needed)}
+          letterFrom={d.rules!.hits.some((h) => h.id === 'D1') ? broker.name : null}
+        />
+      )}
     </>
   )
 }
@@ -426,17 +445,17 @@ function Decide({
     [c, setC] = useState('')
   if (!canAct)
     return (
-      <section className="panel">
-        <h2>Your decision</h2>
-        <p>This has been referred to a {referredTo}.</p>
-      </section>
+      <div className="dock">
+        <p>
+          <strong>Your decision</strong> This has been referred to a {referredTo}.
+        </p>
+      </div>
     )
   return (
-    <form onSubmit={keepText(go)} className="panel">
+    <form onSubmit={keepText(go)} className="dock">
       <input type="hidden" name="id" value={id} />
-      <h2>Your decision</h2>
       <fieldset>
-        <legend className="sr">Decision</legend>
+        <legend>Your decision</legend>
         {(['quote', 'decline', 'refer'] as const).map((x) => {
           const off = (x === 'quote' && !canQuote) || (x === 'refer' && !canRefer)
           return (
@@ -450,10 +469,15 @@ function Decide({
                 onChange={() => setC(x)}
                 required
               />
-              {STEP[x]}
+              <Icon name={x} /> {STEP[x]}
             </label>
           )
         })}
+        {c && (
+          <button type="button" className="plain" onClick={() => setC('')}>
+            Close
+          </button>
+        )}
       </fieldset>
       {!canQuote && <p className="hint">Quoting needs a {needed}. You can decline or refer.</p>}
       {step === 'refer' && canQuote && needed !== LEVEL.underwriter && (
@@ -473,9 +497,12 @@ function Decide({
           <span>I have the signed broker of record letter naming {letterFrom}</span>
         </label>
       )}
-      <label htmlFor="why">Your reason, for the record</label>
-      <textarea id="why" name="reason" rows={3} required minLength={15} />
-      <button disabled={busy || !c}>{busy ? 'Recording' : 'Record decision'}</button>
+      {/* Hidden, not removed, until a choice is made, so closing it keeps what was typed. */}
+      <div className="reason" hidden={!c}>
+        <label htmlFor="why">Your reason, for the record</label>
+        <textarea id="why" name="reason" rows={2} required minLength={15} />
+        <button disabled={busy || !c}>{busy ? 'Recording' : 'Record decision'}</button>
+      </div>
       <Note r={r} />
     </form>
   )
@@ -498,7 +525,9 @@ function Message({
   return (
     <form onSubmit={keepText(go)} className="panel">
       <input type="hidden" name="id" value={id} />
-      <h2>Message to the broker</h2>
+      <h2>
+        <Icon name="mail" /> Message to the broker
+      </h2>
       <p>
         {sent && same
           ? `Approved by ${sent.actor}, ${time(sent.at)}.`
@@ -508,7 +537,7 @@ function Message({
       <label htmlFor="subj">Subject</label>
       <input id="subj" name="subject" defaultValue={m.subject} readOnly={!can} />
       <label htmlFor="body">Message</label>
-      <textarea id="body" name="body" rows={11} defaultValue={m.body} readOnly={!can} />
+      <textarea id="body" name="body" rows={12} defaultValue={m.body} readOnly={!can} />
       {can && (
         <button disabled={busy}>
           {busy ? 'Approving' : sent && same ? 'Approve again' : 'Approve message'}
@@ -526,11 +555,18 @@ function Detail({ f, id, can, open }: { f: Fact; id: string; can: boolean; open:
     <div>
       <dt>{FIELD[f.field]}</dt>
       <dd>
-        {f.value === null ? <em>Not given</em> : show(f)}{' '}
-        {f.source && (
-          <button className="src" onClick={() => open(f.source!)}>
-            {nice(f.source.file)}
+        {f.value === null ? (
+          <em>Not given</em>
+        ) : f.source ? (
+          <button
+            className="plain fact"
+            title={`See it in: ${nice(f.source.file).toLowerCase()}`}
+            onClick={() => open(f.source!)}
+          >
+            {show(f)}
           </button>
+        ) : (
+          <span>{show(f)}</span>
         )}
         {can && (
           <button className="plain small" onClick={() => setEdit(!edit)}>
@@ -607,7 +643,18 @@ function AddDoc({ id }: { id: string }) {
   )
 }
 function Viewer({ docs, view, setView }: { docs: D[]; view: View; setView: (v: View) => void }) {
-  const d = docs.find((x) => x.name === view.file) ?? docs[0]
+  const d = docs.find((x) => x.name === view.file) ?? docs[0],
+    box = useRef<HTMLDivElement>(null)
+  // Brings the marked text into view by scrolling only the document, never the page.
+  useEffect(() => {
+    const el = box.current,
+      hit = el?.querySelector('mark, .hit') ?? el?.querySelector('.on')
+    if (!el) return
+    const a = el.getBoundingClientRect(),
+      b = hit?.getBoundingClientRect()
+    if (!hit || !b) el.scrollTo(0, 0)
+    else el.scrollBy(hit.matches('.hit') ? b.right - a.right + 16 : 0, b.top - a.top - a.height / 2)
+  }, [view, d])
   if (!d) return null
   const squash = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''),
     q = view.quote ?? '',
@@ -622,7 +669,7 @@ function Viewer({ docs, view, setView }: { docs: D[]; view: View; setView: (v: V
         ))}
       </div>
       {(q || view.check === 'scan') && (
-        <p className="quote">
+        <p className="found">
           {q && <q>{q}</q>}
           <span>
             {view.check === 'scan'
@@ -634,39 +681,35 @@ function Viewer({ docs, view, setView }: { docs: D[]; view: View; setView: (v: V
       {d.kind === 'pdf' ? (
         <iframe key={d.id} src={`/api/file/${d.id}#view=FitH`} title={nice(d.name)} />
       ) : d.kind === 'text' ? (
-        <pre>
-          {i < 0 ? (
-            d.text
-          ) : (
-            <>
-              {d.text.slice(0, i)}
-              <mark>{q}</mark>
-              {d.text.slice(i + q.length)}
-            </>
-          )}
-        </pre>
+        <div className="desk" ref={box} tabIndex={0} aria-label={nice(d.name)}>
+          <pre>
+            {i < 0 ? (
+              d.text
+            ) : (
+              <>
+                {d.text.slice(0, i)}
+                <mark>{q}</mark>
+                {d.text.slice(i + q.length)}
+              </>
+            )}
+          </pre>
+        </div>
       ) : (
-        <div className="scroll sheet">
+        <div className="desk sheet" ref={box} tabIndex={0} aria-label={nice(d.name)}>
           {d.sheets?.map((sh) => (
             <table key={sh.name}>
               <tbody>
                 {sh.rows.map((r, n) => {
                   const on = view.row === n + 1 || (q.length > 3 && squash(r.join('')).includes(squash(q)))
                   return (
-                    <tr
-                      key={n}
-                      className={on ? 'on' : ''}
-                      ref={
-                        on && view.row
-                          ? (el) => {
-                              el?.scrollIntoView({ block: 'center' })
-                            }
-                          : undefined
-                      }
-                    >
+                    <tr key={n} className={on ? 'on' : ''}>
                       <th>{n + 1}</th>
                       {(r.slice(1).every((v) => v === null) ? r.slice(0, 1) : r).map((v, c, x) => (
-                        <td key={c} colSpan={x.length === 1 ? r.length : undefined}>
+                        <td
+                          key={c}
+                          colSpan={x.length === 1 ? r.length : undefined}
+                          className={on && !view.row && squash(String(v ?? '')) === squash(q) ? 'hit' : ''}
+                        >
                           {typeof v === 'number' && v > 2100 ? v.toLocaleString('en-US') : v}
                         </td>
                       ))}

@@ -3,6 +3,7 @@ import { useRouter } from 'next/navigation'
 import { startTransition, useActionState, useEffect, useState, type FormEvent } from 'react'
 import { MAX_MB, tooBig } from '@/lib/labels'
 import { actAs, receiveAction, type Result } from './actions'
+import { Icon } from './icons'
 
 export const Note = ({ r }: { r: Result }) =>
   r ? (
@@ -47,15 +48,18 @@ export const NO_REAL_DOCS = 'This is a demo. Do not add real customer documents.
 export function Receive() {
   const [r, go, busy] = useActionState(checkSize(receiveAction), null)
   return (
-    <form action={go} className="receive">
-      <label htmlFor="eml">Add a broker email (.eml, up to {MAX_MB} MB)</label>
-      <input id="eml" type="file" name="file" accept=".eml,message/rfc822" />
-      <button className="quiet" disabled={busy}>
-        {busy ? 'Adding' : 'Add to queue'}
-      </button>
-      <p className="hint">{NO_REAL_DOCS}</p>
-      <Note r={r} />
-    </form>
+    <details className="receive">
+      <summary>
+        <Icon name="mail" /> Add a broker email
+      </summary>
+      <form action={go}>
+        <label htmlFor="eml">Broker email (.eml, up to {MAX_MB} MB)</label>
+        <input id="eml" type="file" name="file" accept=".eml,message/rfc822" />
+        <button disabled={busy}>{busy ? 'Adding' : 'Add to queue'}</button>
+        <p className="hint">{NO_REAL_DOCS}</p>
+        <Note r={r} />
+      </form>
+    </details>
   )
 }
 const DOING: Record<string, string> = {
@@ -110,16 +114,19 @@ export function RunAgents({
         <>
           <KeepFresh />
           <ol>
-            {steps.map((k) => (
-              <li
-                key={k}
-                className={k === stage ? 'now' : steps.indexOf(k) < steps.indexOf(stage) ? 'past' : ''}
-              >
-                {DOING[k]}
-              </li>
-            ))}
+            {steps.map((k) => {
+              const past = steps.indexOf(k) < steps.indexOf(stage)
+              return (
+                <li key={k} className={k === stage ? 'now' : past ? 'past' : ''}>
+                  {past ? <Icon name="quote" /> : <i />}
+                  {DOING[k]}
+                </li>
+              )
+            })}
           </ol>
-          <p>This usually takes a few minutes. You can leave this page. The agents carry on without you.</p>
+          <p className="hint">
+            This usually takes a few minutes. You can leave this page. The agents carry on without you.
+          </p>
         </>
       ) : (
         <button onClick={start} disabled={starting}>

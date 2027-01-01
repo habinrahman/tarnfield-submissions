@@ -1,17 +1,21 @@
 import Link from 'next/link'
-import { day, LEVEL, short, STATUS, STEP, took } from '@/lib/labels'
+import { day, LEVEL, short, STATUS, took } from '@/lib/labels'
 import { isHeld } from '@/lib/lock'
 import { agentSeconds, listSubmissions } from '@/lib/pipeline'
 import { broker } from '@/lib/policy-system'
 import { me } from '@/lib/session'
 import type { Submission } from '@/lib/types'
 import { KeepFresh, Receive } from './forms'
+import { Chip } from './icons'
+import { Mini, Ruler } from './ruler'
 
 /** How long the agents may keep working on the server after an email is added here. */
 export const maxDuration = 300
 
 const val = (s: Submission, f: string) => s.data.facts.find((x) => x.field === f)?.value
 const start = (s: Submission) => String(val(s, 'effective_date') ?? '9999')
+/** The group that needs the person who is looking. It is shown first and larger. */
+const yours = (title: string) => title.startsWith('Ready') || title.startsWith('Broker')
 const open = (s: Submission) => s.status !== 'quoted' && s.status !== 'declined'
 
 export default async function Queue() {
@@ -62,7 +66,7 @@ export default async function Queue() {
   ])
   groups.push(['Decided', '', all.filter((s) => !open(s))])
   return (
-    <>
+    <div className="page">
       <div className="head">
         <div>
           <h1>Queue</h1>
@@ -72,29 +76,29 @@ export default async function Queue() {
       </div>
       {all.some(isHeld) && <KeepFresh />}
       {groups
-        .filter((g) => g[2].length || g[0].startsWith('Ready') || g[0].startsWith('Broker'))
+        .filter((g) => g[2].length || yours(g[0]))
         .map(([title, hint, list]) => (
-          <section key={title}>
+          <section key={title} className={yours(title) ? 'mine' : ''}>
             <h2>
               {title} <span className="count">{list.length}</span>
             </h2>
             {hint && <p className="hint">{hint}</p>}
             {list.length ? (
               <ul className="queue">
-                {list.map((s) => {
-                  const r = s.data.recommendation
+                {list.map((s, i) => {
+                  const r = s.data.recommendation,
+                    { schedule, rules } = s.data,
+                    first = yours(title) && i === 0 && schedule && rules
                   return (
                     <li key={s.id}>
-                      <Link href={`/s/${s.id}`}>
-                        <span className={`step ${open(s) ? (r && !s.data.stale ? r.step : '') : s.status}`}>
-                          {open(s)
-                            ? r && !s.data.stale
-                              ? STEP[r.step]
-                              : isHeld(s)
-                                ? 'Working'
-                                : 'Not ready'
-                            : STATUS[s.status]}
-                        </span>
+                      <Link href={`/s/${s.id}`} className={first ? 'first' : ''}>
+                        {!open(s) ? (
+                          <Chip step={s.status === 'quoted' ? 'quote' : 'decline'} label={STATUS[s.status]} />
+                        ) : r && !s.data.stale ? (
+                          <Chip step={r.step} />
+                        ) : (
+                          <Chip label={isHeld(s) ? 'Working' : 'Not ready'} />
+                        )}
                         <span className="what">
                           <strong>{String(val(s, 'insured') ?? s.subject)}</strong>
                           <span>
@@ -105,14 +109,20 @@ export default async function Queue() {
                                 : (r?.summary ?? 'The agents have not finished this yet.')}
                           </span>
                         </span>
-                        <span className="meta">
-                          <span>
-                            {s.data.schedule ? `${short(s.data.schedule.total)} insured value` : ''}
+                        {first ? (
+                          <Ruler schedule={schedule} authority={rules.authority} />
+                        ) : (
+                          <span className="meta">
+                            {schedule && (
+                              <>
+                                <b>{short(schedule.total)} insured</b> <Mini total={schedule.total} />
+                              </>
+                            )}
                           </span>
-                          <span>{broker(s.broker_id)?.name}</span>
-                        </span>
+                        )}
                         <span className="meta">
-                          <span>{val(s, 'effective_date') ? `Starts ${day(start(s))}` : ''}</span>
+                          {val(s, 'effective_date') && <b>Starts {day(start(s))}</b>}
+                          <span>{broker(s.broker_id)?.name}</span>
                           <span>
                             {s.copy_of ? `Copy of ${s.copy_of}, received` : 'Received'} {day(s.received)}
                           </span>
@@ -128,6 +138,6 @@ export default async function Queue() {
             )}
           </section>
         ))}
-    </>
+    </div>
   )
 }

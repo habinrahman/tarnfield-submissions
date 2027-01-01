@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { q } from '@/lib/db'
-import { day, STATUS, STEP } from '@/lib/labels'
+import { Chip, Icon } from '@/app/icons'
+import { day, STATUS } from '@/lib/labels'
 import { listSubmissions } from '@/lib/pipeline'
 import { broker } from '@/lib/policy-system'
 export default async function Records({ searchParams }: { searchParams: Promise<{ find?: string }> }) {
@@ -26,7 +27,7 @@ export default async function Records({ searchParams }: { searchParams: Promise<
         .includes(find.toLowerCase()),
   )
   return (
-    <>
+    <div className="page">
       <div className="head">
         <div>
           <h1>Records</h1>
@@ -39,7 +40,9 @@ export default async function Records({ searchParams }: { searchParams: Promise<
       <form className="find">
         <label htmlFor="find">Find by business, broker, person or number</label>
         <input id="find" name="find" defaultValue={find} />
-        <button className="quiet">Find</button>
+        <button className="quiet">
+          <Icon name="search" /> Find
+        </button>
       </form>
       <div className="scroll">
         <table className="records">
@@ -63,8 +66,8 @@ export default async function Records({ searchParams }: { searchParams: Promise<
                     {s.id}, {broker(s.broker_id)?.name}
                     {s.copy_of && `, copy of ${s.copy_of}`}
                   </td>
-                  <td>{day(s.received)}</td>
-                  <td>{s.data.recommendation ? STEP[s.data.recommendation.step] : 'Not yet'}</td>
+                  <td className="date">{day(s.received)}</td>
+                  <td>{s.data.recommendation ? <Chip step={s.data.recommendation.step} /> : 'Not yet'}</td>
                   <td>
                     {x
                       ? x.choice === 'refer'
@@ -88,6 +91,6 @@ export default async function Records({ searchParams }: { searchParams: Promise<
         </table>
       </div>
       {!list.length && <p className="empty">No records match.</p>}
-    </>
+    </div>
   )
 }

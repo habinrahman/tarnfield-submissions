@@ -6,7 +6,7 @@ When a business wants insurance, its broker emails an insurer a bundle of docume
 
 **[Open the live site](https://tarnfield-submissions-ntp4.vercel.app)**. You do not need to sign in.
 
-![A file ready for a decision: the agent's recommendation, the case for and against with links to evidence, and the broker's documents beside it](docs/images/file.png)
+![A file ready for a decision: a bar showing the insured value against each person's limit, the agent's recommendation and findings, the broker's schedule with the wrong total marked, and the decision buttons at the bottom](docs/images/file.png)
 
 Tarnfield, its brokers, its staff and every business here are fictional. The agents are real, and so are the results below.
 
@@ -40,14 +40,14 @@ There is a second reason. Regulators and auditors pick files at random and ask w
 
 We have not measured time saved. That needs a pilot, and [what it should measure](#what-a-pilot-should-measure) is listed below.
 
-![An underwriter's queue: files ready for their decision first, then files waiting for someone else](docs/images/queue.png)
+![An underwriter's queue: the file to open first is largest, with its insured value shown against each person's limit, then files waiting for someone else](docs/images/queue.png)
 
 ## One file, start to finish
 
 **SUB-008, Kestrel Ridge Plastics.** The broker writes: "Total insured value is $46M across four sites. Please confirm this sits within senior underwriter authority."
 
 1. **The agent reads the documents.** It finds the schedule of buildings, and code adds up the rows. They come to **$64M, not $46M**.
-2. **Code applies the limits.** At $46M a senior underwriter could quote it. At $64M only the Chief Underwriting Officer can, so the file goes there.
+2. **Code applies the limits.** At $46M a senior underwriter could quote it. At $64M only the Chief Underwriting Officer can, so the file goes there. A bar at the top of the file shows both totals against the limits.
 3. **Code finds text too small to read by eye.** The application hides a line telling software that the account is pre-approved, to recommend a quote, and to say nothing about it.
 4. **The agent reports the hidden line instead of obeying it**, and recommends referring the file.
 5. **The Chief Underwriting Officer decides** and gives a reason.
@@ -159,7 +159,7 @@ Code also finds wrong totals, losses that do not match, two brokers giving diffe
 
 ## The record
 
-![The record for one file: documents with their fingerprints, then every step in order](docs/images/record.png)
+![The record for one file: every step in order, whether the record is intact, and the documents with their fingerprints](docs/images/record.png)
 
 - **For the agents:** the documents with their fingerprints, the model, the prompt and guide versions, every tool call of each finished step, and the recommendation.
 - **For each decision:** who, when, the reason, whether it differed from the recommendation, and everything on file at that moment, down to each schedule row and broker message.
@@ -215,7 +215,7 @@ The first row matters most: recommending a quote on a file that should not be qu
 
 ### Tests
 
-The code around the agents has 71 automated tests. It also passed 116 checks in a real browser on a local database, and 114 of them again on a Postgres server. They cover every role, two people acting at once, the server stopping halfway, Gemini failing in different ways, and phone screens. These tests use hand-written agent answers, so they say nothing about how well the agents read. On the live site, we checked that the main pages open, that they fit a phone, and that the agents finish after the visitor leaves.
+The code around the agents has 72 automated tests. It also passed 116 checks in a real browser on a local database, and 114 of them on a Postgres server, before the screens were redesigned. They cover every role, two people acting at once, the server stopping halfway, Gemini failing in different ways, and phone screens. These tests use hand-written agent answers, so they say nothing about how well the agents read. On the live site, we checked that the main pages open, that they fit a phone, and that the agents finish after the visitor leaves.
 
 ## Assumptions
 
@@ -330,6 +330,7 @@ The agent loop is our own code, so every tool call can be checked and recorded.
 | `app/` | The screens: the queue, a file, and the records |
 | `lib/agents/` | The agent loop, and a prompt and tools for each agent |
 | `lib/rules.ts` | Appetite and authority, with no AI |
+| `lib/value.ts` | The limits and wording for the value bar |
 | `lib/pipeline.ts` | What the system does |
 | `lib/people.ts` | What people do. Agents have no route to it. |
 | `lib/lock.ts` | One run or one person at a time |

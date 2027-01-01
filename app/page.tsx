@@ -23,7 +23,10 @@ export default async function Queue() {
   const seconds = await agentSeconds()
   const user = await me(),
     all = (await listSubmissions()).sort(
-      (a, b) => start(a).localeCompare(start(b)) || a.received.localeCompare(b.received),
+      (a, b) =>
+        Number(!!a.copy_of) - Number(!!b.copy_of) ||
+        start(a).localeCompare(start(b)) ||
+        a.received.localeCompare(b.received),
     )
   const prepared = all.filter((s) => open(s) && s.stage === 'done' && !s.data.stale),
     rec = (s: Submission) => s.data.recommendation!.step
@@ -45,7 +48,7 @@ export default async function Queue() {
   if (uw)
     groups.push([
       'Ready for your decision',
-      `Within your authority as ${LEVEL[user.role]}, or safe for you to decline.`,
+      `Within your authority as ${LEVEL[user.role]}${user.role === 'underwriter' ? ', or safe for you to decline' : ''}.`,
       take((s) => mine(s) && s.status !== 'waiting_broker' && rec(s) !== 'clarify'),
     ])
   groups.push([
@@ -59,10 +62,12 @@ export default async function Queue() {
     take((s) => s.status === 'waiting_broker'),
   ])
   groups.push([
-    uw ? 'With someone else' : 'With underwriters',
+    uw ? 'With someone else' : user.role === 'assistant' ? 'With underwriters' : 'Not decided yet',
     uw
       ? 'An assistant is checking a broker message, or it needs different authority.'
-      : 'Prepared and waiting for a decision.',
+      : user.role === 'assistant'
+        ? 'Prepared and waiting for a decision.'
+        : 'Prepared, and waiting for a decision or for a broker message to be checked.',
     take(() => true),
   ])
   groups.push(['Decided', '', all.filter((s) => !open(s))])
@@ -71,7 +76,8 @@ export default async function Queue() {
       <div className="head">
         <div>
           <h1>Queue</h1>
-          <p>Earliest start date first.</p>
+          <p>Earliest start date first{all.some((s) => s.copy_of) ? ', with copies last' : ''}.</p>
+          <p>This is a demo. Change who you are at the top to see each person&apos;s queue.</p>
         </div>
         <Receive />
       </div>

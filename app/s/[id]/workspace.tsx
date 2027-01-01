@@ -133,6 +133,17 @@ export function Workspace({
   const level = d.rules && LEVELS.indexOf(d.rules.authority),
     mineLevel = LEVELS.indexOf(user.role as any),
     needed = Math.max(level ?? 0, s.status === 'referred' ? LEVELS.indexOf(s.assigned) : 0)
+  // Approving the message is the assistant's job, so they see it first. Everyone else sees the evidence first.
+  const message = d.message && (
+    <Message
+      key={String(fresh)} // a new draft replaces the old text once the agents have run again
+      id={s.id}
+      m={d.message}
+      to={broker}
+      sent={messages.at(-1)}
+      can={fresh && !closed && user.role !== 'compliance'}
+    />
+  )
   return (
     <>
       <div className="band">
@@ -201,16 +212,7 @@ export function Workspace({
               <p className="hint">The agents took {took(seconds)} to prepare this.</p>
             </section>
           )}
-          {d.message && (
-            <Message
-              key={String(fresh)} // a new draft replaces the old text once the agents have run again
-              id={s.id}
-              m={d.message}
-              to={broker}
-              sent={messages.at(-1)}
-              can={fresh && !closed && user.role !== 'compliance'}
-            />
-          )}
+          {user.role === 'assistant' && message}
           {s.stage !== 'intake' && d.rules && (
             <section>
               <h2>Findings {d.findings.length > 0 && <span className="count">{d.findings.length}</span>}</h2>
@@ -271,6 +273,7 @@ export function Workspace({
               )}
             </section>
           )}
+          {user.role !== 'assistant' && message}
           {d.rules && (
             <section>
               <h2>Appetite and authority</h2>

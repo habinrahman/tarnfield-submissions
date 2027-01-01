@@ -8,7 +8,7 @@ import { listSubmissions } from '@/lib/pipeline'
 import { broker } from '@/lib/policy-system'
 export default async function Records({ searchParams }: { searchParams: Promise<{ find?: string }> }) {
   const { find = '' } = await searchParams,
-    all = (await listSubmissions()).reverse()
+    all = (await listSubmissions()).reverse().sort((a, b) => Number(!!a.copy_of) - Number(!!b.copy_of)) // copies last
   const last: Record<string, any> = Object.fromEntries(
     (await q(`select submission_id, actor, payload from events where kind='decision' order by n`)).map(
       (e) => [e.submission_id, { actor: e.actor, ...JSON.parse(e.payload) }],

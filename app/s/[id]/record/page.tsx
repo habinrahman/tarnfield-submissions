@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { history, q } from '@/lib/db'
-import { Icon, type IconName } from '@/app/icons'
+import { Chip, Icon, type IconName } from '@/app/icons'
 import { Pending } from '@/app/pending'
 import { EVENT, FIELD, LEVEL, money, STEP, time } from '@/lib/labels'
 import { getSubmission } from '@/lib/pipeline'
@@ -14,7 +14,9 @@ export default async function Record({ params }: { params: Promise<{ id: string 
     files = await q('select id, name, sha256, superseded from files where submission_id=$1 order by id', [
       s.id,
     ])
-  const name = s.data.facts.find((f) => f.field === 'insured')?.value ?? s.subject
+  const name = s.data.facts.find((f) => f.field === 'insured')?.value ?? s.subject,
+    last = events.filter((e) => e.kind === 'decision').at(-1),
+    recommended = last?.payload.recommended ?? s.data.recommendation?.step
   return (
     <article className="page record">
       <div className="head">
@@ -34,6 +36,38 @@ export default async function Record({ params }: { params: Promise<{ id: string 
           <a href={`/api/record/${s.id}`}>Download as data (JSON)</a>
         </div>
       </div>
+      <dl className="answer">
+        <div>
+          <dt>Recommended</dt>
+          <dd>{recommended ? <Chip step={recommended} /> : 'Nothing yet'}</dd>
+        </div>
+        <div>
+          <dt>Decision</dt>
+          <dd>
+            {last ? (
+              <Chip step={last.payload.choice} label={OUTCOME[last.payload.choice]} />
+            ) : (
+              'Not decided yet'
+            )}
+          </dd>
+        </div>
+        {last && (
+          <>
+            <div>
+              <dt>Decided by</dt>
+              <dd>
+                {last.actor}, {time(last.at)}
+              </dd>
+            </div>
+            <div className="wide">
+              <dt>Reason</dt>
+              <dd>
+                {last.payload.reason} <span className="hint">{compared(last.payload)}</span>
+              </dd>
+            </div>
+          </>
+        )}
+      </dl>
       <div className="cols">
         <section>
           <h2>What happened</h2>
@@ -99,6 +133,14 @@ const ICON: Record<string, IconName> = {
   broker_message_approved: 'mail',
   policy_record_created: 'record',
 }
+const OUTCOME: Record<string, string> = { quote: 'Quoted', decline: 'Declined', refer: 'Referred' }
+/** How a decision compares with what the agent recommended. */
+const compared = (p: any) =>
+  p.differs_from_recommendation
+    ? `This differs from the agent's recommendation (${STEP[p.recommended].toLowerCase()}).`
+    : p.choice !== p.recommended
+      ? 'The agent recommended a referral, and this person has the authority a referral asks for.'
+      : "This matches the agent's recommendation."
 const BY_A_PERSON = ['decision', 'broker_message_approved', 'fact_corrected', 'file_added', 'copied']
 const DOLLARS = ['revenue', 'total_insured_value', 'largest_location', 'total_incurred', 'total_premium']
 const filed = (k: string, v: any) =>
@@ -199,12 +241,7 @@ function Entry({ kind, p }: { kind: string; p: any }) {
           {p.reason}
         </p>
         <p>
-          {p.differs_from_recommendation
-            ? `This differs from the agent's recommendation (${STEP[p.recommended].toLowerCase()}).`
-            : p.choice !== p.recommended
-              ? 'The agent recommended a referral, and this person has the authority a referral asks for.'
-              : "This matches the agent's recommendation."}{' '}
-          Quoting needed: {LEVEL[p.authority_needed_to_quote]}.
+          {compared(p)} Quoting needed: {LEVEL[p.authority_needed_to_quote]}.
           {p.broker_of_record_letter && ' They confirmed they have the signed broker of record letter.'}
         </p>
         <details>

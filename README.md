@@ -159,7 +159,9 @@ Code also finds wrong totals, losses that do not match, two brokers giving diffe
 
 ## The record
 
-![The record for one file: every step in order, whether the record is intact, and the documents with their fingerprints](docs/images/record.png)
+![The record for one file: what was recommended and whether it is decided, then every step in order, whether the record is intact, and the documents with their fingerprints](docs/images/record.png)
+
+Each record opens with the answer: what the agents recommended, what was decided, by whom and why. Below that is the evidence.
 
 - **For the agents:** the documents with their fingerprints, the model, the prompt and guide versions, every tool call of each finished step, and the recommendation.
 - **For each decision:** who, when, the reason, whether it differed from the recommendation, and everything on file at that moment, down to each schedule row and broker message.
@@ -215,7 +217,7 @@ The first row matters most: recommending a quote on a file that should not be qu
 
 ### Tests
 
-The code around the agents has 72 automated tests. It also passed 116 checks in a real browser on a local database, and 114 of them on a Postgres server, before the screens were redesigned. They cover every role, two people acting at once, the server stopping halfway, Gemini failing in different ways, and phone screens. These tests use hand-written agent answers, so they say nothing about how well the agents read. On the live site, we checked that the main pages open, that they fit a phone, and that the agents finish after the visitor leaves.
+The code around the agents has 72 automated tests. It also passed 120 checks in a real browser on a local database. An earlier set of 114 passed on a Postgres server, before the screens were redesigned. They cover every role, two people acting at once, the server stopping halfway, Gemini failing in different ways, and phone screens. These tests use hand-written agent answers, so they say nothing about how well the agents read. On the live site, we checked that the main pages open, that they fit a phone, and that the agents finish after the visitor leaves.
 
 ## Assumptions
 

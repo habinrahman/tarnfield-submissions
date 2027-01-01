@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { q } from '@/lib/db'
 import { Chip, Icon } from '@/app/icons'
+import { Pending } from '@/app/pending'
 import { day, STATUS } from '@/lib/labels'
 import { listSubmissions } from '@/lib/pipeline'
 import { broker } from '@/lib/policy-system'
@@ -61,26 +62,28 @@ export default async function Records({ searchParams }: { searchParams: Promise<
               return (
                 <tr key={s.id}>
                   <td>
-                    <Link href={`/s/${s.id}/record`}>{name(s)}</Link>
-                    <br />
-                    {s.id}, {broker(s.broker_id)?.name}
-                    {s.copy_of && `, copy of ${s.copy_of}`}
+                    <Link href={`/s/${s.id}/record`}>
+                      {name(s)} <Pending />
+                    </Link>
+                    <p className="hint">
+                      {s.id}, {broker(s.broker_id)?.name}
+                      {s.copy_of && `, copy of ${s.copy_of}`}
+                    </p>
                   </td>
                   <td className="date">{day(s.received)}</td>
                   <td>{s.data.recommendation ? <Chip step={s.data.recommendation.step} /> : 'Not yet'}</td>
                   <td>
-                    {x
-                      ? x.choice === 'refer'
-                        ? 'Referred'
-                        : STATUS[s.status]
-                      : s.status === 'waiting_broker'
-                        ? 'Waiting for the broker'
-                        : 'Not decided yet'}
+                    {x ? (
+                      <Chip step={x.choice} label={x.choice === 'refer' ? 'Referred' : STATUS[s.status]} />
+                    ) : (
+                      <span className="hint">
+                        {s.status === 'waiting_broker' ? 'Waiting for the broker' : 'Not decided yet'}
+                      </span>
+                    )}
                     {x?.differs_from_recommendation && (
-                      <>
-                        <br />
+                      <p className="hint">
                         <em>Differs from recommendation</em>
-                      </>
+                      </p>
                     )}
                   </td>
                   <td>{x?.actor ?? ''}</td>
@@ -90,7 +93,11 @@ export default async function Records({ searchParams }: { searchParams: Promise<
           </tbody>
         </table>
       </div>
-      {!list.length && <p className="empty">No records match.</p>}
+      {!list.length && (
+        <p className="empty">
+          No records match. <Link href="/records">Show all records</Link>
+        </p>
+      )}
     </div>
   )
 }

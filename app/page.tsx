@@ -7,6 +7,7 @@ import { me } from '@/lib/session'
 import type { Submission } from '@/lib/types'
 import { KeepFresh, Receive } from './forms'
 import { Chip } from './icons'
+import { Pending } from './pending'
 import { Mini, Ruler } from './ruler'
 
 /** How long the agents may keep working on the server after an email is added here. */
@@ -92,6 +93,7 @@ export default async function Queue() {
                   return (
                     <li key={s.id}>
                       <Link href={`/s/${s.id}`} className={first ? 'first' : ''}>
+                        <Pending />
                         {!open(s) ? (
                           <Chip step={s.status === 'quoted' ? 'quote' : 'decline'} label={STATUS[s.status]} />
                         ) : r && !s.data.stale ? (

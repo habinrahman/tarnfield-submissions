@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { history, q } from '@/lib/db'
 import { Icon, type IconName } from '@/app/icons'
+import { Pending } from '@/app/pending'
 import { EVENT, FIELD, LEVEL, money, STEP, time } from '@/lib/labels'
 import { getSubmission } from '@/lib/pipeline'
 import { broker } from '@/lib/policy-system'
@@ -20,7 +21,7 @@ export default async function Record({ params }: { params: Promise<{ id: string 
         <div>
           <p className="crumb">
             <Link href={`/s/${s.id}`}>
-              <Icon name="back" /> Back to the submission
+              <Icon name="back" /> Back to the submission <Pending />
             </Link>
           </p>
           <h1>Record for {name}</h1>

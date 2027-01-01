@@ -4,6 +4,7 @@ import { startTransition, useActionState, useEffect, useState, type FormEvent } 
 import { MAX_MB, tooBig } from '@/lib/labels'
 import { actAs, receiveAction, type Result } from './actions'
 import { Icon } from './icons'
+import { LoadingLine } from './pending'
 
 export const Note = ({ r }: { r: Result }) =>
   r ? (
@@ -25,8 +26,9 @@ export const checkSize =
     return big ? { error: big } : send(r, f)
   }
 export function ActAs({ current, people }: { current: string; people: { id: string; label: string }[] }) {
+  const [, go, busy] = useActionState(async (_: null, f: FormData) => (await actAs(f), null), null)
   return (
-    <form action={actAs} className="actas">
+    <form action={go} className="actas">
       <label htmlFor="who">Acting as</label>
       <select
         id="who"
@@ -41,6 +43,7 @@ export function ActAs({ current, people }: { current: string; people: { id: stri
           </option>
         ))}
       </select>
+      {busy && <LoadingLine />}
     </form>
   )
 }

@@ -4,9 +4,10 @@ import { useActionState, useEffect, useRef, useState } from 'react'
 import { copyAction, correctAction, decideAction, documentAction, messageAction } from '@/app/actions'
 import { checkSize, keepText, NO_REAL_DOCS, Note, RunAgents } from '@/app/forms'
 import { Chip, Icon, type IconName } from '@/app/icons'
+import { Pending } from '@/app/pending'
 import { Ruler } from '@/app/ruler'
 import { day, differs, FIELD, LEVEL, LEVELS, MAX_MB, money, STATUS, STEP, time, took } from '@/lib/labels'
-import type { Fact, Source, Staff, Submission } from '@/lib/types'
+import type { Fact, Recommendation, Source, Staff, Submission } from '@/lib/types'
 
 type D = {
   id: number
@@ -108,16 +109,20 @@ export function Workspace({
       </a>
     ) : null
   }
-  const Points = ({ title, list }: { title: string; list: { text: string; refs: string[] }[] }) => (
+  const Points = ({ title, icon, list }: { title: string; icon: IconName; list: Recommendation['for'] }) => (
     <div>
-      <h3>{title}</h3>
+      <h3>
+        <Icon name={icon} /> {title}
+      </h3>
       <ul>
         {list.map((p, i) => (
           <li key={i}>
             {p.text}{' '}
-            {p.refs.map((x) => (
-              <Ref key={x} id={x} />
-            ))}
+            <span className="refs">
+              {p.refs.map((x) => (
+                <Ref key={x} id={x} />
+              ))}
+            </span>
           </li>
         ))}
       </ul>
@@ -135,10 +140,10 @@ export function Workspace({
           <div>
             <p className="crumb">
               <Link href="/">
-                <Icon name="back" /> Queue
+                <Icon name="back" /> Queue <Pending />
               </Link>
               <Link href={`/s/${s.id}/record`}>
-                <Icon name="record" /> Open the full record
+                <Icon name="record" /> Open the full record <Pending />
               </Link>
             </p>
             <h1>{insured}</h1>
@@ -249,34 +254,36 @@ export function Workspace({
             <section className="why">
               <h2>Reasons</h2>
               <div className="sides">
-                <Points title="For" list={r.for} />
-                <div>
-                  <Points title="Against" list={r.against} />
-                  {r.unknowns.length > 0 && (
-                    <>
-                      <h3>Not known</h3>
-                      <ul>
-                        {r.unknowns.map((u) => (
-                          <li key={u}>{u}</li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
-                </div>
+                <Points title="For" icon="plus" list={r.for} />
+                <Points title="Against" icon="minus" list={r.against} />
               </div>
+              {r.unknowns.length > 0 && (
+                <div className="unknown">
+                  <h3>
+                    <Icon name="ask" /> Not known
+                  </h3>
+                  <ul>
+                    {r.unknowns.map((u) => (
+                      <li key={u}>{u}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </section>
           )}
           {d.rules && (
             <section>
               <h2>Appetite and authority</h2>
-              <p>
-                Quoting needs: <strong>{LEVEL[d.rules.authority]}</strong>. Total insured value is{' '}
-                {money(d.schedule?.total)}
-                {d.rules.loss_ratio !== null
-                  ? `, and losses are ${Math.round(d.rules.loss_ratio * 100)}% of premium`
-                  : ''}
-                . Checked by code, guide version {d.rules.guide_version}.
-              </p>
+              <Stats
+                items={[
+                  [LEVEL[d.rules.authority], 'needed to quote'],
+                  [money(d.schedule?.total), 'total insured value'],
+                  ...(d.rules.loss_ratio === null
+                    ? []
+                    : [[`${Math.round(d.rules.loss_ratio * 100)}%`, 'losses against premium']]),
+                ]}
+              />
+              <p className="hint">Checked by code, guide version {d.rules.guide_version}.</p>
               {d.rules.hits.length ? (
                 <ul className="rows">
                   {d.rules.hits.map((h) => (
@@ -312,18 +319,26 @@ export function Workspace({
           )}
           {d.losses && (
             <section>
-              <h2>Claims history</h2>
-              <p>
-                {d.losses.years.length} policy years, {money(d.losses.total_premium)} premium,{' '}
-                {money(d.losses.total_incurred)} incurred. Valued {day(d.losses.valuation_date)}.{' '}
+              <div className="title">
+                <h2>Claims history</h2>
                 <button
                   className="src"
                   onClick={() => open({ file: d.losses!.file, check: d.losses!.check })}
                 >
-                  <Icon name="doc" /> Claims history
+                  <Icon name="doc" /> See the document
                 </button>
-                {d.losses.check === 'scan' && ' Read from a scan, so check the figures by eye.'}
-              </p>
+              </div>
+              <Stats
+                items={[
+                  [d.losses.years.length, 'policy years'],
+                  [money(d.losses.total_premium), 'premium'],
+                  [money(d.losses.total_incurred), 'incurred'],
+                  [day(d.losses.valuation_date), 'valued on'],
+                ]}
+              />
+              {d.losses.check === 'scan' && (
+                <p className="hint">Read from a scan, so check the figures by eye.</p>
+              )}
               {d.losses.claims.length > 0 && (
                 <div className="scroll">
                   <table>
@@ -355,9 +370,13 @@ export function Workspace({
           {d.schedule && (
             <section>
               <h2>Locations</h2>
-              <p>
-                {d.schedule.locations.length} locations, {money(d.schedule.total)} in total.
-              </p>
+              <Stats
+                items={[
+                  [d.schedule.locations.length, 'locations'],
+                  [money(d.schedule.total), 'in total'],
+                  [money(d.schedule.largest), 'largest location'],
+                ]}
+              />
               <div className="scroll tall">
                 <table>
                   <thead>
@@ -420,6 +439,16 @@ export function Workspace({
   )
 }
 
+/** A few key figures, each with its label under it. */
+const Stats = ({ items }: { items: (string | number)[][] }) => (
+  <ul className="stats">
+    {items.map(([value, label]) => (
+      <li key={label}>
+        <b>{value}</b> {label}
+      </li>
+    ))}
+  </ul>
+)
 function Decide({
   id,
   canQuote,

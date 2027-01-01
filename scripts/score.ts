@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { listSubmissions } from '../lib/pipeline'
-// Compares what the agents produced with the answers in sample-data/expected.json.
-const expected = JSON.parse(readFileSync('sample-data/expected.json', 'utf8')),
+// Compares what the agents produced with the answer key. "unseen" uses the key for the six unseen files.
+const set = process.argv.includes('unseen') ? 'unseen/' : ''
+const expected = JSON.parse(readFileSync(`sample-data/${set}expected.json`, 'utf8')),
   subs = (await listSubmissions()).filter((s) => !s.copy_of).sort((a, b) => a.id.localeCompare(b.id))
 let right = 0,
   all = 0,
